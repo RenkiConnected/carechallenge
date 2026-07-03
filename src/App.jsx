@@ -376,7 +376,7 @@ export function mergeState(base, local, server) {
 }
 
 export default function App() {
-  const APP_VERSION = 'v37 · Calculs propres + Paraguay' // repère visible : confirme que la dernière version est en ligne
+  const APP_VERSION = 'v38 · Prono 25e = ce que montre la carte' // repère visible : confirme que la dernière version est en ligne
   const saved = loadLocal()
   const freshStart = useRef(!saved) // aucun stockage local au lancement
   // Pierres tombales : liste des id de joueurs supprimés (ne réapparaissent jamais).

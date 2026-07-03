@@ -31,13 +31,22 @@ export function isGroupModule(m) {
 // désynchronisation possible avec un champ stocké). Conditions : le match a été validé au moins une
 // fois (validatedRound>0), le résultat est saisi, et la prédiction correspond exactement.
 export function pronoWinBalls(person, mod) {
-  if (!person || !mod || (mod.validatedRound || 0) <= 0) return 0
-  const R = mod.result || {}
-  if (R.france === '' || R.france == null || R.ireland === '' || R.ireland == null) return 0
-  const pred = person.franceScore !== '' && person.franceScore != null && person.irelandScore !== '' && person.irelandScore != null
-  if (!pred) return 0
-  const won = Number(person.franceScore) === Number(R.france) && Number(person.irelandScore) === Number(R.ireland)
-  return won ? (person.pronos || 0) : 0
+  // GAGNANT = pronostic validé « won » par le manager — EXACTEMENT ce qu'affiche la carte du prono.
+  // On compte les lignes ACTUELLES : ajouter/retirer une ligne à un gagnant se répercute tout de
+  // suite (+/−25€). Plus aucun écart possible entre la carte (« BON PRONOSTIC +125€ ») et le total.
+  if (!person) return 0
+  if (person.pronoStatus === 'won') return person.pronos || 0
+  // Filet de sécurité : si le statut n'a pas été enregistré mais que le match est validé et que la
+  // prédiction correspond au résultat, on compte quand même les lignes gagnantes.
+  if ((mod?.validatedRound || 0) > 0) {
+    const R = mod.result || {}
+    if (R.france !== '' && R.france != null && R.ireland !== '' && R.ireland != null
+      && person.franceScore !== '' && person.franceScore != null && person.irelandScore !== '' && person.irelandScore != null
+      && Number(person.franceScore) === Number(R.france) && Number(person.irelandScore) === Number(R.ireland)) {
+      return person.pronos || 0
+    }
+  }
+  return 0
 }
 
 // Taux par ballon "normal" d'un joueur (palier courant, ou top buteur)
