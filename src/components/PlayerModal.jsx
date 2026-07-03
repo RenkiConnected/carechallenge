@@ -16,10 +16,12 @@ export default function PlayerModal({ player, allPeople, totalGoals, settings, v
   const dailyMap = daily ? computeElimDailyBonus(allPeople, s, elimBannedId) : {}
   const dailyGain = dailyMap[String(player.id)] || 0
   const earnings = getPlayerEarnings(player, allPeople, totalGoals, s)
-  const totalEarnings = daily ? dailyGain : getPlayerTotalEarnings(player, allPeople, totalGoals, s, validatedCount, validatedValue)
-  const vp = Math.min(validatedCount || 0, player.goals || 0)
-  const pronoBonus = Math.max(0, totalEarnings - earnings)
-  const perBall = (validatedValue != null && (validatedCount || 0) > 0) ? Math.round(validatedValue / validatedCount) : 20
+  // Pronos découplés : la fiche d'un module forfait n'affiche QUE les forfaits (les gains de pronos
+  // sont comptés à part, à leur tarif, dans la vue Pronostics et le classement).
+  const totalEarnings = daily ? dailyGain : earnings
+  const vp = 0
+  const pronoBonus = 0
+  const perBall = 20
   const isTop = daily ? false : isTopScorer(player, allPeople, s)
   const ht = hasHatTrick(player)
   const displaySlots = Math.max(3 + (player.extraSlots || 0), player.goals + 1)

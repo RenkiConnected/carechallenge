@@ -2,7 +2,7 @@ import { useState } from 'react'
 import {
   getPlayerEarnings, getPlayerTotalEarnings, getPronoEarnings, buildCombinedRanking,
   isTopScorer, hasHatTrick, getCurrentTier, DEFAULT_SETTINGS, PRONO_BONUS,
-  computeElimDailyBonus, elimTotalsById, previousTripleWinnerId
+  computeElimDailyBonus, elimTotalsById, previousTripleWinnerId, pronoWinBalls
 } from '../utils/bonus'
 
 function getInitials(name) { return name.split(' ').map(w=>w[0]).join('').toUpperCase().slice(0,2) }
@@ -113,7 +113,7 @@ function ForfaitModuleView({ mod, coaches, validatedById = {}, validatedValueByI
   const totalGoals = allPeople.reduce((s,p) => s+(p.goals||0), 0)
   const s = { ...DEFAULT_SETTINGS, ...mod.settings }
   const sorted = [...allPeople].sort((a,b) => (b.goals||0)-(a.goals||0) || a.name.localeCompare(b.name))
-  const totalEarnings = sorted.reduce((sum,p) => sum+getPlayerTotalEarnings(p,allPeople,totalGoals,s,vpFor(p.id),vvalFor(p.id)), 0)
+  const totalEarnings = sorted.reduce((sum,p) => sum+getPlayerEarnings(p,allPeople,totalGoals,s), 0)
   const currentTier = getCurrentTier(totalGoals, s)
   const unit = s.unit || 'forfait'
   const objective = s.objective ?? s.tier2Threshold
@@ -139,7 +139,7 @@ function ForfaitModuleView({ mod, coaches, validatedById = {}, validatedValueByI
       </div>
 
       {sorted.map((player, i) => {
-        const earnings = getPlayerTotalEarnings(player, allPeople, totalGoals, s, vpFor(player.id), vvalFor(player.id))
+        const earnings = getPlayerEarnings(player, allPeople, totalGoals, s)
         const isTop = isTopScorer(player, allPeople, s)
         const ht = hasHatTrick(player)
         const rank = i + 1
@@ -264,17 +264,20 @@ function ElimModuleView({ mod, coaches, dashAuth = false, onSetElimAdjust }) {
 function PronoModuleView({ mod, coaches }) {
   const moduleCoaches = (coaches||[]).map(c => ({ ...c, ...(mod.coachData?.[c.id] || {}) }))
   const allPeople = [...(mod.players||[]), ...moduleCoaches]
-  const sorted = [...allPeople].sort((a,b) => (b.validatedPronos||0)-(a.validatedPronos||0))
-  const totalEarnings = sorted.reduce((s,p) => s+getPronoEarnings(p), 0)
+  const perLine = mod.settings?.pronoBonus || PRONO_BONUS
+  const winsOf = (p) => pronoWinBalls(p, mod)
+  const sorted = [...allPeople].sort((a,b) => winsOf(b)-winsOf(a))
+  const totalEarnings = sorted.reduce((s,p) => s+getPronoEarnings(p, mod), 0)
+  const totalWins = sorted.reduce((s,p)=>s+winsOf(p),0)
   return (
     <div className="lb-module-block">
       <div className="lb-module-header" style={{ background:'rgba(255,152,0,.08)', borderColor:'rgba(255,152,0,.25)' }}>
         <span>🎯 {mod.name}</span>
-        <span className="lb-module-meta">{sorted.reduce((s,p)=>s+(p.validatedPronos||0),0)} validés · {PRONO_BONUS}€/pronostic</span>
+        <span className="lb-module-meta">{totalWins} ligne(s) gagnante(s) · {perLine}€/ligne</span>
       </div>
       {sorted.map((player, i) => {
-        const wins = player.validatedPronos || 0
-        const earnings = getPronoEarnings(player)
+        const wins = winsOf(player)
+        const earnings = getPronoEarnings(player, mod)
         const rank = i + 1
         const hasScore = player.franceScore !== '' && player.franceScore !== undefined
         return (
@@ -288,7 +291,7 @@ function PronoModuleView({ mod, coaches }) {
               <div className="lb-badges">
                 {player.isCoach && <span className="badge-pill" style={{ background:'rgba(255,215,0,.15)', color:'var(--gold)', border:'1px solid rgba(255,215,0,.3)' }}>{player.role}</span>}
                 {hasScore && <span className="badge-pill" style={{ background:'rgba(255,255,255,.06)', color:'rgba(240,244,255,.6)', fontSize:'.62rem' }}>🇫🇷{player.franceScore}—{player.irelandScore}🇮🇪</span>}
-                {wins > 0 && <span className="badge-pill" style={{ background:'rgba(46,204,113,.15)', color:'#2ecc71', border:'1px solid rgba(46,204,113,.3)' }}>✓ {wins} juste{wins>1?'s':''}</span>}
+                {wins > 0 && <span className="badge-pill" style={{ background:'rgba(46,204,113,.15)', color:'#2ecc71', border:'1px solid rgba(46,204,113,.3)' }}>✓ {wins} ligne{wins>1?'s':''} × {perLine}€</span>}
               </div>
             </div>
             <div className="lb-goals"><div className="lb-goals-num" style={{ color:'#ff9800' }}>{player.pronos||0}</div><div className="lb-goals-label">pronos</div></div>

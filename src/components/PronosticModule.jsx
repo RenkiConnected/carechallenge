@@ -32,7 +32,7 @@ function PredictionPoll({ player, onUpdate, T, locked }) {
   )
 }
 
-function PlayerPronoCard({ player, onUpdate, onAddBall, onRemoveBall, T, predLocked, ballLocked, bonus = PRONO_BONUS }) {
+function PlayerPronoCard({ player, onUpdate, onAddBall, onRemoveBall, T, predLocked, ballLocked, bonus = PRONO_BONUS, ballsOpen = true }) {
   const won = player.pronoStatus === 'won'
   const lost = player.pronoStatus === 'lost'
   const lines = player.pronos || 0
@@ -53,20 +53,26 @@ function PlayerPronoCard({ player, onUpdate, onAddBall, onRemoveBall, T, predLoc
       </div>
       <PredictionPoll player={player} onUpdate={onUpdate} T={T} locked={predLocked} />
 
-      <div className="prono-balls-section">
-        <div className="prono-balls-label">Lignes du jour{won && lines > 0 ? ` · bonus +${bonus}€/ligne 🎉` : ''}</div>
-        <div className="prono-balls-row">
-          {Array.from({ length: lines }, (_, i) => (
-            <span key={i} className={`prono-ball ${won ? 'prono-ball-won' : 'prono-ball-pending'}`}>⚽</span>
-          ))}
-          <button className="add-prono-ball" disabled={ballLocked} onClick={() => onAddBall(player.id)}
-            title={ballLocked ? 'Ballons fermés' : 'Ajouter une ligne du jour'}>+</button>
-          {lines > 0 && <button className="rem-prono-ball" disabled={ballLocked} onClick={() => onRemoveBall(player.id)} title="Retirer une ligne">−</button>}
+      {ballsOpen ? (
+        <div className="prono-balls-section">
+          <div className="prono-balls-label">Lignes du jour{won && lines > 0 ? ` · ${bonus}€/ligne 🎉` : ''}</div>
+          <div className="prono-balls-row">
+            {Array.from({ length: lines }, (_, i) => (
+              <span key={i} className={`prono-ball ${won ? 'prono-ball-won' : 'prono-ball-pending'}`}>⚽</span>
+            ))}
+            <button className="add-prono-ball" disabled={ballLocked} onClick={() => onAddBall(player.id)}
+              title={ballLocked ? 'Ballons fermés' : 'Ajouter une ligne du jour'}>+</button>
+            {lines > 0 && <button className="rem-prono-ball" disabled={ballLocked} onClick={() => onRemoveBall(player.id)} title="Retirer une ligne">−</button>}
+          </div>
         </div>
-      </div>
+      ) : (
+        <div className="prono-balls-section">
+          <div className="pred-locked">🔒 Dépôt des lignes bientôt ouvert</div>
+        </div>
+      )}
 
-      {won && <div className="prono-won-label">🎉 BON PRONOSTIC · bonus {lines} × {bonus}€ = <strong>+{lines * bonus}€</strong> (en plus des forfaits)</div>}
-      {lost && <div className="prono-lost-label">❌ Pronostic raté · lignes au tarif normal</div>}
+      {won && <div className="prono-won-label">🎉 BON PRONOSTIC · {lines} × {bonus}€ = <strong>+{lines * bonus}€</strong></div>}
+      {lost && <div className="prono-lost-label">❌ Pronostic raté · aucun gain</div>}
       {!won && !lost && hasScore(player) && <div className="pred-locked">🔒 Pronostic enregistré</div>}
     </div>
   )
@@ -101,11 +107,13 @@ export default function PronosticModule({ module, players, coaches, dashAuth, ed
   const beforeOpen = win && now < fromTs
   const closed = win && now > toTs
   const predLocked = !!(beforeOpen || closed)               // prédiction du score
+  // Dépôt des ballons FERMÉ tant que le manager n'a pas ouvert le vote (ballsOpen:false).
+  const ballsOpen = module?.settings?.ballsOpen !== false
   const bFromTs = ballWin ? Date.parse(ballWin.from) : null
   const bToTs = ballWin ? Date.parse(ballWin.to) : null
   const ballBefore = ballWin && now < bFromTs
   const ballClosed = ballWin && now > bToTs
-  const ballLocked = !!(ballBefore || ballClosed)           // dépôt des ballons
+  const ballLocked = !ballsOpen || !!(ballBefore || ballClosed)  // dépôt des ballons
 
   const voters = allPeople.filter(hasScore)
   const winners = allPeople.filter(p => p.pronoStatus === 'won')
@@ -207,7 +215,7 @@ export default function PronosticModule({ module, players, coaches, dashAuth, ed
           const mine = editableId === '*' || editableId === player.id
           return (
             <PlayerPronoCard key={player.id} player={player} onUpdate={onUpdatePerson} onAddBall={onAddBall} onRemoveBall={onRemoveBall} T={T}
-              predLocked={(predLocked && !dashAuth) || !mine} ballLocked={dashAuth ? false : (ballLocked || !mine)} bonus={bonus} />
+              predLocked={(predLocked && !dashAuth) || !mine} ballLocked={ballsOpen && dashAuth ? false : (ballLocked || !mine)} bonus={bonus} ballsOpen={ballsOpen} />
           )
         })}
       </div>

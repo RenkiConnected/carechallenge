@@ -128,7 +128,7 @@ export function exportPdf(modules, coaches) {
 </div>
 
 ${allModulesData.map(({ mod, allPeople, totalGoals, s, sorted }, idx) => {
-  const totalEarnings = allPeople.reduce((sum, p) => sum + getPlayerTotalEarnings(p, allPeople, totalGoals, s, vpFor(mod, p.id)), 0)
+  const totalEarnings = allPeople.reduce((sum, p) => sum + getPlayerEarnings(p, allPeople, totalGoals, s), 0)
   const t1 = s.tier1Threshold || 40
   const t2 = s.tier2Threshold || 50
   const w1 = Math.min(t1, totalGoals)
@@ -172,7 +172,7 @@ ${allModulesData.map(({ mod, allPeople, totalGoals, s, sorted }, idx) => {
     </thead>
     <tbody>
       ${sorted.map((player, i) => {
-        const earnings = getPlayerTotalEarnings(player, allPeople, totalGoals, s, vpFor(mod, player.id))
+        const earnings = getPlayerEarnings(player, allPeople, totalGoals, s)
         const isTop = isTopScorer(player, allPeople, s)
         const ht = hasHatTrick(player)
         const rank = i + 1
@@ -221,7 +221,7 @@ ${allModulesData.map(({ mod, allPeople, totalGoals, s, sorted }, idx) => {
       <div class="summary-label">Phases actives</div>
     </div>
     <div class="summary-card green">
-      <div class="summary-num">${modules.reduce((acc, m) => { const all = [...m.players, ...coaches]; const t = all.reduce((a,p)=>a+(p.goals||0),0); const st={...DEFAULT_SETTINGS,...m.settings}; return acc + all.reduce((a,p)=>a+getPlayerTotalEarnings(p,all,t,st,vpFor(m,p.id)),0)},0).toFixed(2)}€</div>
+      <div class="summary-num">${modules.reduce((acc, m) => { const all = [...m.players, ...coaches]; const t = all.reduce((a,p)=>a+(p.goals||0),0); const st={...DEFAULT_SETTINGS,...m.settings}; return acc + all.reduce((a,p)=>a+getPlayerEarnings(p,all,t,st),0)},0).toFixed(2)}€</div>
       <div class="summary-label">Primes totales</div>
     </div>
     <div class="summary-card orange">

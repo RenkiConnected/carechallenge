@@ -47,7 +47,7 @@ function PlayerRow({ player, onUpdate, onAddGoal, onRemoveGoal, onRemove, allPeo
   const [confirmDel, setConfirmDel] = useState(false)
 
   const daily = !!settings.dailyBonus
-  const earnings = daily ? (computeElimDailyBonus(allPeople, settings, elimBannedId)[String(player.id)] || 0) : getPlayerTotalEarnings(player, allPeople, totalGoals, settings, validatedCount, validatedValue)
+  const earnings = daily ? (computeElimDailyBonus(allPeople, settings, elimBannedId)[String(player.id)] || 0) : getPlayerEarnings(player, allPeople, totalGoals, settings)
   const isTop = daily ? false : isTopScorer(player, allPeople, settings)
 
   const handleAdd  = useCallback(() => onAddGoal(player.id), [onAddGoal, player.id])
@@ -239,7 +239,7 @@ export default function Dashboard({
   const doublesD = dailyMapActive ? Object.values(dailyMapActive).filter(v=>v===elimB2D).length : 0
   const totalEarnings = isDailyActive
     ? allPeople.reduce((sum,p) => sum + (dailyMapActive[String(p.id)] || 0), 0)
-    : allPeople.reduce((sum,p) => sum+getPlayerTotalEarnings(p,allPeople,totalGoals,s,vpFor(p.id),vvalFor(p.id)), 0)
+    : allPeople.reduce((sum,p) => sum+getPlayerEarnings(p,allPeople,totalGoals,s), 0)
   const htCount = allPeople.filter(p=>hasHatTrick(p)).length
   const topPlayer = [...allPeople].sort((a,b)=>(b.goals||0)-(a.goals||0))[0]
   const activeMod = modules.find(m => m.id === activeModId) || modules[0]

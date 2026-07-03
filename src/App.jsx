@@ -104,6 +104,18 @@ const SUEDE_SETTINGS = {
   window: { from: '2026-06-30T09:00:00', to: '2026-06-30T22:59:00' },
 }
 
+// France–Paraguay · 8ᵉ DE FINALE. Prédiction du score ouverte le SAMEDI 4 juillet (09h00→22h59).
+// Les LIGNES (ballons) ne sont PAS encore ouvertes : ballsOpen:false → dépôt fermé jusqu'à ce que
+// le manager l'ouvre. Gain par ligne gagnante : 25€ (comme France–Irak).
+const PARAGUAY_SETTINGS = {
+  pronoBonus: 25, feeds: 'none', knockout: true, ballsOpen: false,
+  homeFlag: '🇫🇷', homeName: 'FRANCE', homeCode: 'FRA',
+  awayFlag: '🇵🇾', awayName: 'PARAGUAY', awayCode: 'PAR',
+  matchLabel: 'FRANCE VS PARAGUAY',
+  phaseLabel: '8ᵉ DE FINALE',
+  window: { from: '2026-07-04T09:00:00', to: '2026-07-04T22:59:00' },
+}
+
 // Chargement local : si la clé principale a été vidée/réinitialisée, on récupère
 // automatiquement la DERNIÈRE bonne sauvegarde locale (filet de secours par appareil).
 function loadLocal() {
@@ -364,7 +376,7 @@ export function mergeState(base, local, server) {
 }
 
 export default function App() {
-  const APP_VERSION = 'v36 · Elim : ajustement manager' // repère visible : confirme que la dernière version est en ligne
+  const APP_VERSION = 'v37 · Calculs propres + Paraguay' // repère visible : confirme que la dernière version est en ligne
   const saved = loadLocal()
   const freshStart = useRef(!saved) // aucun stockage local au lancement
   // Pierres tombales : liste des id de joueurs supprimés (ne réapparaissent jamais).
@@ -420,7 +432,9 @@ export default function App() {
   }, [])
 
   // Droit d'édition : il faut DÉTENIR le verrou ET (être Manager OU modifier ses propres points).
-  const mayEdit = (id) => holdsLockRef() && (dashAuthRef.current || (currentUserRef.current && !currentUserRef.current.manager && currentUserRef.current.id === id))
+  // Le MANAGER peut toujours ajuster les ballons de n'importe quel évènement (sans dépendre du
+  // verrou ni de la date). Les autres restent soumis au verrou + à leur propre fiche.
+  const mayEdit = (id) => dashAuthRef.current || (holdsLockRef() && currentUserRef.current && !currentUserRef.current.manager && currentUserRef.current.id === id)
   // Pronostics : le MANAGER peut toujours modifier les ballons (même date dépassée, même sans
   // détenir le verrou). Les autres restent soumis au verrou + à la propriété de leur fiche.
   const mayEditProno = (id) => dashAuthRef.current || mayEdit(id)
@@ -865,6 +879,24 @@ export default function App() {
     })
   }, [modules, fbStatus])
 
+  // France–Paraguay · 8ᵉ de finale (auto-créé après la Phase de Poules). Prédiction ouverte le 04/07,
+  // ballons FERMÉS pour l'instant (ballsOpen:false).
+  const paraDone = useRef(false)
+  useEffect(() => {
+    if (paraDone.current) return
+    if (isConfigured && db && !hydrated.current) return
+    if (modules.some(m => m.type === 'pronostic' && m.settings?.awayCode === 'PAR')) { paraDone.current = true; return }
+    if (!modules.some(m => m.settings?.phase === 'poules')) return
+    paraDone.current = true
+    localStorage.setItem('fc2026_para', 'done')
+    const nid = uniqueId()
+    setModules(prev => {
+      if (prev.some(m => m.type === 'pronostic' && m.settings?.awayCode === 'PAR')) return prev
+      const players = playersFromRoster(prev, 'pronostic')
+      return [...prev, { id: nid, name: 'France - Paraguay', type: 'pronostic', players, coachData: {}, settings: { ...PARAGUAY_SETTINGS } }]
+    })
+  }, [modules, fbStatus])
+
   // Tableau de la compétition (bracket). AUTO-RÉPARANT : créé si absent.
   const bracketDone = useRef(false)
   useEffect(() => {
@@ -1009,34 +1041,11 @@ export default function App() {
   // Nombre de pronostics validés par joueur (valorise ces ballons à 20€).
   // Chaque pronostic alimente SON classement : France–Sénégal → Phase de Poules,
   // France–Irlande → Préparation Mondiale. On ne mélange donc pas les deux.
-  const validatedById = useMemo(() => {
-    const map = {}
-    const activeIsPoules = isGroupModule(activeModule)
-    const feedsThis = m => { const f = m.settings?.feeds; if (f === 'none') return false; return activeIsPoules ? f === 'poules' : f !== 'poules' }
-    modules.forEach(m => {
-      if (m.type !== 'pronostic' || !feedsThis(m)) return
-      ;(m.players || []).forEach(p => { map[p.id] = (map[p.id] || 0) + pronoWinBalls(p, m) })
-      if (m.coachData) Object.entries(m.coachData).forEach(([id, d]) => { map[id] = (map[id] || 0) + pronoWinBalls(d, m) })
-    })
-    // Pronostic historique France–Irlande (coachs en global, sans coachData) → groupe Préparation
-    if (!activeIsPoules) coaches.forEach(c => { if (c.validatedPronos) map[c.id] = (map[c.id] || 0) + (c.validatedPronos || 0) })
-    return map
-  }, [modules, coaches, activeModule])
-
-  // Valeur € des ballons validés par joueur (taux PROPRE à chaque pronostic, ex. France–Irak 25€).
-  const validatedValueById = useMemo(() => {
-    const map = {}
-    const activeIsPoules = isGroupModule(activeModule)
-    const feedsThis = m => { const f = m.settings?.feeds; if (f === 'none') return false; return activeIsPoules ? f === 'poules' : f !== 'poules' }
-    modules.forEach(m => {
-      if (m.type !== 'pronostic' || !feedsThis(m)) return
-      const val = m.settings?.pronoBonus || PRONO_BONUS
-      ;(m.players || []).forEach(p => { map[p.id] = (map[p.id] || 0) + pronoWinBalls(p, m) * val })
-      if (m.coachData) Object.entries(m.coachData).forEach(([id, d]) => { map[id] = (map[id] || 0) + pronoWinBalls(d, m) * val })
-    })
-    if (!activeIsPoules) coaches.forEach(c => { if (c.validatedPronos) map[c.id] = (map[c.id] || 0) + (c.validatedPronos || 0) * PRONO_BONUS })
-    return map
-  }, [modules, coaches, activeModule])
+  // Modèle propre : les pronostics ne « nourrissent » plus les modules forfaits (ils sont comptés
+  // séparément à 25€/20€ la ligne). On garde ces maps VIDES pour que les vues forfaits n'affichent
+  // plus de bonus prono trompeur qui ne correspond pas aux gains réels.
+  const validatedById = useMemo(() => ({}), [])
+  const validatedValueById = useMemo(() => ({}), [])
 
   // ── Helpers d'update robustes (utilise ref, pas closure) ──────────────────
   // Met à jour les joueurs du MODULE ACTIF
@@ -1221,32 +1230,19 @@ export default function App() {
   const addPronoBall = useCallback((id) => {
     if (!mayEditProno(id)) return
     const now = Date.now()
+    // Un ballon de prono = +1 LIGNE de pari (compte UNIQUEMENT dans le pronostic, à son tarif).
+    // Il ne s'ajoute plus aux forfaits (plus de double comptage).
     setModules(prev => {
       const active = prev.find(m => m.id === activeModRef.current)
-      const target = targetForfaitModule(prev, active)
       const coachMode = active && active.coachData !== undefined
       return prev.map(m => {
-        let mm = m
-        if (m.id === activeModRef.current) {
-          if (coachMode && stateRef.current.coaches.some(c => c.id === id)) {
-            const cd = { ...(mm.coachData || {}) }
-            const cur = cd[id] || {}
-            cd[id] = { ...cur, pronos: (cur.pronos || 0) + 1, _t: now }
-            mm = { ...mm, coachData: cd }
-          } else {
-            mm = { ...mm, players: mm.players.map(p => p.id === id ? { ...p, pronos: (p.pronos || 0) + 1, _t: now } : p) }
-          }
+        if (m.id !== activeModRef.current) return m
+        if (coachMode && stateRef.current.coaches.some(c => c.id === id)) {
+          const cd = { ...(m.coachData || {}) }; const cur = cd[id] || {}
+          cd[id] = { ...cur, pronos: (cur.pronos || 0) + 1, _t: now }
+          return { ...m, coachData: cd }
         }
-        if (target && m.id === target.id) { // +1 forfait dans le classement alimenté
-          if (stateRef.current.coaches.some(c => c.id === id)) {
-            const cd = { ...(mm.coachData || {}) }
-            cd[id] = { ...(cd[id] || {}), goals: (cd[id]?.goals || 0) + 1, _t: now }
-            mm = { ...mm, coachData: cd }
-          } else {
-            mm = { ...mm, players: mm.players.map(p => p.id === id ? { ...p, goals: (p.goals || 0) + 1, _t: now } : p) }
-          }
-        }
-        return mm
+        return { ...m, players: m.players.map(p => p.id === id ? { ...p, pronos: (p.pronos || 0) + 1, _t: now } : p) }
       })
     })
     hintLogout()
@@ -1257,34 +1253,20 @@ export default function App() {
     const now = Date.now()
     setModules(prev => {
       const active = prev.find(m => m.id === activeModRef.current)
-      const target = targetForfaitModule(prev, active)
       const coachMode = active && active.coachData !== undefined
       return prev.map(m => {
-        let mm = m
-        if (m.id === activeModRef.current) {
-          if (coachMode && stateRef.current.coaches.some(c => c.id === id)) {
-            const cd = { ...(mm.coachData || {}) }
-            const cur = cd[id] || {}
-            const np = Math.max(0, (cur.pronos || 0) - 1)
-            cd[id] = { ...cur, pronos: np, validatedPronos: Math.min(cur.validatedPronos || 0, np), _t: now }
-            mm = { ...mm, coachData: cd }
-          } else {
-            mm = { ...mm, players: mm.players.map(p => {
-              if (p.id !== id) return p
-              const np = Math.max(0, (p.pronos || 0) - 1)
-              return { ...p, pronos: np, validatedPronos: Math.min(p.validatedPronos || 0, np), _t: now }
-            }) }
-          }
+        if (m.id !== activeModRef.current) return m
+        if (coachMode && stateRef.current.coaches.some(c => c.id === id)) {
+          const cd = { ...(m.coachData || {}) }; const cur = cd[id] || {}
+          const np = Math.max(0, (cur.pronos || 0) - 1)
+          cd[id] = { ...cur, pronos: np, validatedPronos: Math.min(cur.validatedPronos || 0, np), _t: now }
+          return { ...m, coachData: cd }
         }
-        if (target && m.id === target.id) {
-          if (stateRef.current.coaches.some(c => c.id === id)) {
-            const cd = { ...(mm.coachData || {}) }
-            if ((cd[id]?.goals || 0) > 0) { cd[id] = { ...(cd[id] || {}), goals: cd[id].goals - 1, _t: now }; mm = { ...mm, coachData: cd } }
-          } else {
-            mm = { ...mm, players: mm.players.map(p => p.id === id && (p.goals || 0) > 0 ? { ...p, goals: p.goals - 1, _t: now } : p) }
-          }
-        }
-        return mm
+        return { ...m, players: m.players.map(p => {
+          if (p.id !== id) return p
+          const np = Math.max(0, (p.pronos || 0) - 1)
+          return { ...p, pronos: np, validatedPronos: Math.min(p.validatedPronos || 0, np), _t: now }
+        }) }
       })
     })
     hintLogout()
@@ -1419,7 +1401,7 @@ export default function App() {
   // État du verrou pour le rendu
   const holding = !isConfigured || !db || (editLock?.holderId === clientId.current && lockFresh(editLock))
   const lockedByOther = isConfigured && db && lockFresh(editLock) && editLock?.holderId !== clientId.current
-  const editableId = !holding ? null : (currentUser?.manager ? '*' : currentUser?.id)
+  const editableId = currentUser?.manager ? '*' : (!holding ? null : currentUser?.id)
 
   return (
     <div className="app">

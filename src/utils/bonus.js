@@ -69,21 +69,18 @@ export function getPlayerEarnings(player, players, totalGoals, settings = DEFAUL
  * (25€ pour France–Irak, 20€ pour les autres). Le bonus s'AJOUTE, il ne remplace pas le taux.
  * total = buts × taux + (ballons validés présents) × bonus_du_match
  */
-export function getPlayerTotalEarnings(player, players, totalGoals, settings = DEFAULT_SETTINGS, validatedCount = 0, validatedValue = null) {
-  const s = { ...DEFAULT_SETTINGS, ...settings }
-  const goals = player.goals || 0
-  if (!goals) return 0
-  const rate = ballRateFor(player, players, totalGoals, s)
-  const vc = validatedCount || 0
-  const vp = Math.max(0, Math.min(vc, goals)) // on ne prime que les ballons validés réellement présents
-  // Bonus ADDITIF : valeur € par ballon validé (taux par match si fourni, sinon 20€), × ballons retenus.
-  const bonus = (validatedValue != null && vc > 0) ? (validatedValue / vc) * vp : vp * VALIDATED_BALL_VALUE
-  return round2(goals * rate + bonus)
+export function getPlayerTotalEarnings(player, players, totalGoals, settings = DEFAULT_SETTINGS) {
+  // Modèle propre : un module FORFAITS ne rapporte QUE les forfaits (ballons × taux). Les pronostics
+  // sont comptés séparément (getPronoEarnings), à 25€/ligne (Irak) ou 20€ (autres). Plus aucun
+  // mélange forfaits + pronos → les totaux ne se contredisent plus.
+  return getPlayerEarnings(player, players, totalGoals, settings)
 }
 
 /** Gains pronostic d'un joueur */
-export function getPronoEarnings(player) {
-  return round2((player.validatedPronos || 0) * PRONO_BONUS)
+export function getPronoEarnings(player, mod) {
+  // Gains d'un pronostic = lignes GAGNANTES (dérivées du résultat) × tarif du match (25€ Irak, 20€ autres).
+  const perLine = mod?.settings?.pronoBonus || PRONO_BONUS
+  return round2(pronoWinBalls(player, mod) * perLine)
 }
 
 // ─── ÉLIMINATION DIRECTE : bonus QUOTIDIEN ─────────────────────────────────
@@ -165,126 +162,75 @@ export function getPronoBonusMap(modules, coaches) {
  * Utilisé par le classement global
  */
 export function buildCombinedRanking(modules, coaches) {
-  // Map id → player aggregate
   const map = new Map()
-
-  // Pronostics validés répartis selon le classement alimenté :
-  // France–Sénégal (feeds:'poules') → Phase de Poules ; France–Irlande → Préparation.
-  const validatedPrep = {}, validatedPoules = {}
-  const valuePrep = {}, valuePoules = {} // valeur € des ballons validés (taux par pronostic)
-  ;(modules || []).forEach(m => {
-    if (m.type !== 'pronostic') return
-    if (m.settings?.feeds === 'none') return
-    const toPoules = m.settings?.feeds === 'poules'
-    const target = toPoules ? validatedPoules : validatedPrep
-    const vtarget = toPoules ? valuePoules : valuePrep
-    const val = m.settings?.pronoBonus || PRONO_BONUS
-    ;(m.players || []).forEach(p => {
-      const w = pronoWinBalls(p, m)
-      target[String(p.id)] = (target[String(p.id)] || 0) + w
-      vtarget[String(p.id)] = (vtarget[String(p.id)] || 0) + w * val
+  const ensure = (p) => {
+    const key = String(p.id)
+    if (!map.has(key)) map.set(key, {
+      id: p.id ?? key, name: p.name, color: p.color, isCoach: p.isCoach, role: p.role,
+      totalGoals: 0, totalPronoWins: 0, totalEarnings: 0, forfaitEarnings: 0, pronoEarningsTotal: 0, moduleDetails: [],
     })
-    if (m.coachData) Object.entries(m.coachData).forEach(([id, d]) => {
-      const w = pronoWinBalls(d, m)
-      target[String(id)] = (target[String(id)] || 0) + w
-      vtarget[String(id)] = (vtarget[String(id)] || 0) + w * val
-    })
-  })
-  ;(coaches || []).forEach(c => { if (c.validatedPronos) {
-    validatedPrep[String(c.id)] = (validatedPrep[String(c.id)] || 0) + (c.validatedPronos || 0)
-    valuePrep[String(c.id)] = (valuePrep[String(c.id)] || 0) + (c.validatedPronos || 0) * PRONO_BONUS
-  } })
+    const e = map.get(key)
+    if (p.name) { e.name = p.name; e.color = p.color }
+    return e
+  }
 
-  // La 1ère partie "forfaits" (Préparation) est le classement canonique.
-  const canonId = ((modules || []).find(m => (m.type || 'forfaits') === 'forfaits') || (modules || [])[0])?.id
-
-  // Init depuis coaches
-  coaches.forEach(c => {
-    map.set(String(c.id), {
-      id: c.id, name: c.name, color: c.color,
-      isCoach: true, role: c.role,
-      totalGoals: 0, totalPronoWins: 0,
-      totalEarnings: 0,
-      forfaitEarnings: 0, pronoEarningsTotal: 0,
-      moduleDetails: [],
-    })
-  })
+  coaches.forEach(c => ensure({ ...c, isCoach: true }))
 
   modules.forEach(mod => {
-    // Coachs avec leur compteur de forfaits PROPRE à ce module (coachData), pas le global.
-    const moduleCoaches = coaches.map(c => ({ ...c, goals: mod.coachData?.[c.id]?.goals || 0, extraSlots: mod.coachData?.[c.id]?.extraSlots || 0 }))
+    if (mod.type === 'bracket') return // le Tableau ne rapporte pas d'euros
+
+    // ── PRONOSTIC : chaque ligne GAGNANTE paie le tarif du match (25€ Irak, 20€ autres), UNE fois.
+    if (mod.type === 'pronostic') {
+      const perLine = mod.settings?.pronoBonus || PRONO_BONUS
+      const people = [
+        ...(mod.players || []),
+        ...coaches.map(c => mod.coachData ? { ...c, ...(mod.coachData[c.id] || {}) } : c),
+      ]
+      people.forEach(p => {
+        const entry = ensure(p)
+        const wins = pronoWinBalls(p, mod)
+        const gain = round2(wins * perLine)
+        entry.totalPronoWins += wins
+        entry.pronoEarningsTotal += gain
+        entry.totalEarnings += gain
+        if (wins > 0 || (p.pronos || 0) > 0)
+          entry.moduleDetails.push({ type: 'prono', name: mod.name, wins, pronos: p.pronos || 0, earnings: gain })
+      })
+      return
+    }
+
+    // ── FORFAITS / ÉLIMINATION ──
+    const moduleCoaches = coaches.map(c => ({ ...c, goals: mod.coachData?.[c.id]?.goals || 0, reach2At: mod.coachData?.[c.id]?.reach2At, reach3At: mod.coachData?.[c.id]?.reach3At, extraSlots: mod.coachData?.[c.id]?.extraSlots || 0 }))
     const allPeople = [...(mod.players || []), ...moduleCoaches]
 
-    if (!mod.type || mod.type === 'forfaits') {
-      const totalGoals = allPeople.reduce((s, p) => s + (p.goals || 0), 0)
-      const s = { ...DEFAULT_SETTINGS, ...mod.settings }
-
-      // ── Module ÉLIMINATION DIRECTE (bonus quotidien) ──
-      if (mod.settings?.dailyBonus) {
-        const histTotals = elimTotalsById(mod)              // journées figées
-        const liveToday = computeElimDailyBonus(allPeople, mod.settings, previousTripleWinnerId(mod)) // jour en cours (triplé de la veille banni)
-        const adjust = mod.elimAdjust || {}                 // corrections manuelles du manager
-        const ids = new Set([...Object.keys(histTotals), ...Object.keys(liveToday), ...Object.keys(adjust), ...allPeople.map(p => String(p.id))])
-        ids.forEach(key => {
-          const person = allPeople.find(p => String(p.id) === key) || {}
-          if (!map.has(key)) {
-            map.set(key, { id:person.id ?? key, name:person.name, color:person.color, isCoach:person.isCoach, role:person.role,
-              totalGoals:0, totalPronoWins:0, totalEarnings:0, forfaitEarnings:0, pronoEarningsTotal:0, moduleDetails:[] })
-          }
-          const entry = map.get(key)
-          if (person.name) { entry.name = person.name; entry.color = person.color }
-          const gain = (histTotals[key] || 0) + (liveToday[key] || 0) + (adjust[key] || 0)
-          entry.totalEarnings += gain
-          entry.pronoEarningsTotal += gain // affiché comme "bonus" (hors forfaits au taux)
-          if (gain > 0) entry.moduleDetails.push({ type:'elim', name:mod.name, goals:person.goals || 0, earnings:gain })
-        })
-        return // module traité, on ne fait pas le calcul "forfaits au taux"
-      }
-
-      const isCanon = mod.id === canonId
-      const isPoules = isGroupModule(mod)
-      const vmap = isPoules ? validatedPoules : (isCanon ? validatedPrep : null)
-      const vvalmap = isPoules ? valuePoules : (isCanon ? valuePrep : null)
-
-      allPeople.forEach(p => {
-        const key = String(p.id)
-        if (!map.has(key)) {
-          map.set(key, { id:p.id, name:p.name, color:p.color, isCoach:p.isCoach, role:p.role,
-            totalGoals:0, totalPronoWins:0, totalEarnings:0, forfaitEarnings:0, pronoEarningsTotal:0, moduleDetails:[] })
-        }
-        const entry = map.get(key)
-        entry.name = p.name; entry.color = p.color
-        const vp = vmap ? (vmap[key] || 0) : 0
-        const vval = vvalmap ? (vvalmap[key] ?? null) : null
-        const total = getPlayerTotalEarnings(p, allPeople, totalGoals, s, vp, vval)
-        const forfaitOnly = getPlayerEarnings(p, allPeople, totalGoals, s)
-        entry.totalGoals += (p.goals || 0)
-        entry.forfaitEarnings += forfaitOnly
-        entry.pronoEarningsTotal += Math.max(0, total - forfaitOnly) // surplus dû aux ballons validés
-        entry.totalEarnings += total
-        entry.moduleDetails.push({ type:'forfait', name:mod.name, goals:p.goals || 0, earnings:total })
+    // Élimination directe (bonus quotidien + ajustement manager)
+    if (mod.settings?.dailyBonus) {
+      const histTotals = elimTotalsById(mod)
+      const liveToday = computeElimDailyBonus(allPeople, mod.settings, previousTripleWinnerId(mod))
+      const adjust = mod.elimAdjust || {}
+      const ids = new Set([...Object.keys(histTotals), ...Object.keys(liveToday), ...Object.keys(adjust), ...allPeople.map(p => String(p.id))])
+      ids.forEach(key => {
+        const person = allPeople.find(p => String(p.id) === key) || { id: key }
+        const entry = ensure(person)
+        const gain = (histTotals[key] || 0) + (liveToday[key] || 0) + (adjust[key] || 0)
+        entry.totalEarnings += gain
+        entry.pronoEarningsTotal += gain
+        if (gain !== 0) entry.moduleDetails.push({ type: 'elim', name: mod.name, goals: person.goals || 0, earnings: gain })
       })
-    } else if (mod.type === 'pronostic') {
-      // Le gain est déjà compté dans le classement alimenté (ballons validés à 20€).
-      // Ici on n'agrège que le nombre de pronostics validés (pour les badges).
-      const pronoPeople = [
-        ...(mod.players || []),
-        ...coaches.map(c => mod.coachData ? { ...c, ...(mod.coachData[c.id] || { validatedPronos:0, pronos:0 }) } : c),
-      ]
-      pronoPeople.forEach(p => {
-        const key = String(p.id)
-        if (!map.has(key)) {
-          map.set(key, { id:p.id, name:p.name, color:p.color, isCoach:p.isCoach, role:p.role,
-            totalGoals:0, totalPronoWins:0, totalEarnings:0, forfaitEarnings:0, pronoEarningsTotal:0, moduleDetails:[] })
-        }
-        const entry = map.get(key)
-        entry.name = p.name; entry.color = p.color
-        const wins = pronoWinBalls(p, mod)
-        entry.totalPronoWins += wins
-        if (wins > 0 || (p.pronos||0) > 0)
-          entry.moduleDetails.push({ type:'prono', name:mod.name, wins, pronos:p.pronos||0, earnings:0 })
-      })
+      return
     }
+
+    // Forfaits classiques : gain = ballons × taux (PUR, sans mélange avec les pronos)
+    const totalGoals = allPeople.reduce((s, p) => s + (p.goals || 0), 0)
+    const s = { ...DEFAULT_SETTINGS, ...mod.settings }
+    allPeople.forEach(p => {
+      const entry = ensure(p)
+      const earn = getPlayerEarnings(p, allPeople, totalGoals, s)
+      entry.totalGoals += (p.goals || 0)
+      entry.forfaitEarnings += earn
+      entry.totalEarnings += earn
+      if ((p.goals || 0) > 0) entry.moduleDetails.push({ type: 'forfait', name: mod.name, goals: p.goals || 0, earnings: earn })
+    })
   })
 
   return [...map.values()]
