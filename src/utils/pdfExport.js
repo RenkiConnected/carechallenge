@@ -321,6 +321,181 @@ tbody tr:nth-child(even) td{background:#FAFCFC}
   setTimeout(() => URL.revokeObjectURL(url), 120000);
 }
 
+// ── ALL-STORES PLANNING PDF (dirigeants) — one store per page ──
+export async function exportAllStoresPlanningPDF({ stores, employees, schedules, weekDates, shiftTypes, currentWeek, currentYear, logoDataUrl, getContractH }) {
+  const stMap = {}; shiftTypes.forEach(st => { stMap[st.id] = st; });
+  const workTypes = ['work','communication','meeting','school'];
+  const startDate = weekDates[0].date.toLocaleDateString('fr-FR',{day:'numeric',month:'long',year:'numeric'});
+  const endDate   = weekDates[6].date.toLocaleDateString('fr-FR',{day:'numeric',month:'long',year:'numeric'});
+
+  function cellHTML(cell) {
+    if (cell.empty) return `<td class="sc${cell.isSun?' sun':''}"><div class="empty">—</div></td>`;
+    const { sh, st, st2, isSun } = cell;
+    return `<td class="sc${isSun?' sun':''}">
+      <div class="pill" style="background:${st.bgColor};border-color:${st.color}44">
+        ${sh._away && sh._awayStore ? `<span style="display:inline-block;font-size:9px;font-weight:800;color:#fff;background:${sh._awayColor||st.color};border-radius:5px;padding:1px 6px;margin-bottom:2px;">✈ ${sh._awayStore}</span>` : ''}
+        <span class="lbl" style="color:${st.color}">${st.label}</span>
+        ${sh.startTime ? `<span class="tm" style="color:${st.color}">${sh.startTime}–${sh.endTime}</span>` : ''}
+        ${(sh.hours||0) > 0 ? `<span class="hr" style="color:${st.color}">${fmtH(mainHours(sh))}</span>` : ''}
+        ${st2 ? `<div class="sep" style="background:${st.color}"></div>
+          <span class="lbl" style="color:${st2.color};font-size:9px">${st2.label}</span>
+          ${sh.split?.startTime ? `<span class="tm" style="color:${st2.color}">${sh.split.startTime}–${sh.split.endTime}</span>` : ''}
+          ${(sh.split?.hours||0) > 0 ? `<span class="hr" style="color:${st2.color}">${fmtH(splitHours(sh))}</span>` : ''}` : ''}
+      </div>
+    </td>`;
+  }
+
+  function storePageHTML(store, idx) {
+    const storeColor = store.color || '#00C9B1';
+    const sched = buildMergedSched(store, employees, schedules, currentYear, currentWeek, stores);
+    // Employees of this store + visitors displaced INTO this store
+    const homeEmps = employees.filter(e => e.storeId === store.id);
+    const visitorIds = new Set();
+    Object.keys(sched).forEach(k => {
+      const empId = k.split('_')[0];
+      if (!homeEmps.find(e => e.id === empId)) visitorIds.add(empId);
+    });
+    const visitors = employees.filter(e => visitorIds.has(e.id) && e.storeId !== store.id);
+    const allEmps = [...homeEmps, ...visitors];
+
+    const rows = allEmps.map(emp => {
+      let totalH = 0;
+      const isVisitor = emp.storeId !== store.id;
+      const homeStore = isVisitor ? stores.find(s => s.id === emp.storeId) : null;
+      const cells = weekDates.map((wd, di) => {
+        const sh = sched[`${emp.id}_${di}`];
+        if (!sh) return { empty:true, isSun:wd.date.getDay()===0 };
+        const st = stMap[sh.type] || { label:sh.type, color:'#6366F1', bgColor:'#EEF2FF' };
+        const st2 = sh.split ? (stMap[sh.split.type]||{label:sh.split.type,color:'#F97316',bgColor:'#FFF3E0'}) : null;
+        if (workTypes.includes(sh.type)) totalH += mainHours(sh);
+        if (sh.split && workTypes.includes(sh.split.type)) totalH += splitHours(sh);
+        if (sh.type==='holiday') totalH += (Number(sh.hours)||7);
+        return { sh, st, st2, isSun:wd.date.getDay()===0 };
+      });
+      const diff = totalH - (getContractH ? getContractH(emp) : (emp.contractHours||35));
+      return { emp, cells, totalH, diff, isVisitor, homeStore };
+    });
+
+    return `<div class="page" style="page-break-before:${idx===0?'auto':'always'};">
+      <div class="hdr">
+        <div class="hdr-left">
+          ${logoDataUrl ? `<div class="logo-box"><img src="${logoDataUrl}" alt=""/></div>` : ''}
+          <div>
+            <div class="store-name" style="color:${storeColor}">${store.name}</div>
+            <div class="store-sub">Planning des horaires · Semaine ${currentWeek} · ${currentYear}</div>
+          </div>
+        </div>
+        <div class="week-box" style="background:${storeColor}">
+          <div class="week-num">S${currentWeek}</div>
+          <div class="week-dates">${startDate}<br/>→ ${endDate}</div>
+        </div>
+      </div>
+      <div class="tbl-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th class="emp-th">Employé</th>
+              ${weekDates.map(wd => `<th class="${wd.date.getDay()===0?'sun-th':''}"><div class="dn">${wd.day.slice(0,3)}</div><div class="dd">${wd.date.toLocaleDateString('fr-FR',{day:'numeric',month:'short'})}</div></th>`).join('')}
+              <th class="tot-th">Total</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rows.length===0 ? `<tr><td colspan="9" style="padding:24px;text-align:center;color:#8A9AA8;">Aucun employé planifié cette semaine.</td></tr>` :
+            rows.map(({emp,cells,totalH,diff,isVisitor,homeStore}) => `
+              <tr${isVisitor?' style="background:#FFFDF0;"':''}>
+                <td class="ec">
+                  <span class="av" style="background:${emp.color||storeColor}">${emp.name[0]}</span>
+                  <span class="en">${emp.name}${isVisitor?`<span style="margin-left:6px;font-size:10px;font-weight:700;color:${homeStore?.color||'#B07D00'};background:${homeStore?.color||'#B07D00'}1A;border:1px solid ${homeStore?.color||'#B07D00'}55;border-radius:5px;padding:1px 6px;white-space:nowrap;">✈ ${homeStore?.name||'renfort'}</span>`:''}<span class="es">${emp.role} · ${emp.contractHours}h/Sem</span></span>
+                </td>
+                ${cells.map(c => cellHTML(c)).join('')}
+                <td class="tot">
+                  <div class="tot-h ${Math.abs(diff)<0.2?'c-ok':diff>0?'c-over':'c-under'}">${fmtH(totalH)}</div>
+                  <div class="tot-d ${Math.abs(diff)<0.2?'c-ok':diff>0?'c-over':'c-under'}">${diff>0?'+':diff<0?'-':''}${fmtH(Math.abs(diff))}</div>
+                </td>
+              </tr>`).join('')}
+          </tbody>
+        </table>
+      </div>
+      <div class="leg">
+        ${shiftTypes.map(st => `<div class="li"><div class="ld" style="background:${st.color}"></div><span style="color:${st.color}">${st.label}</span></div>`).join('')}
+      </div>
+      <div class="ftr">
+        <span>Care Planning · ${store.name}</span>
+        <span>Généré le ${new Date().toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}</span>
+      </div>
+    </div>`;
+  }
+
+  const pagesHTML = stores.map((s, i) => storePageHTML(s, i)).join('');
+
+  const html = `<!DOCTYPE html>
+<html lang="fr"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Planning toutes boutiques S${currentWeek}</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:100%;font-family:'Segoe UI',Arial,sans-serif;background:#DDE3E8;-webkit-print-color-adjust:exact;print-color-adjust:exact;}
+body{display:flex;flex-direction:column;align-items:center;padding:20px;gap:14px;}
+.toolbar{display:flex;gap:10px;width:100%;max-width:1200px;justify-content:flex-end;}
+.btn{padding:10px 18px;border:none;border-radius:9px;font-weight:700;font-size:14px;cursor:pointer;color:#fff;}
+.b-print{background:#5B6B7A}.b-pdf{background:#00A896}
+.toolbar-hint{width:100%;max-width:1200px;font-size:13px;color:#5A6B78;text-align:right;}
+.page{width:100%;max-width:1200px;background:#fff;border-radius:14px;box-shadow:0 8px 30px rgba(0,0,0,.12);padding:26px 28px;margin-bottom:16px;}
+.hdr{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px;padding-bottom:16px;border-bottom:2px solid #EEF2F5;}
+.hdr-left{display:flex;align-items:center;gap:14px;}
+.logo-box{height:44px;}.logo-box img{height:44px;object-fit:contain;}
+.store-name{font-size:26px;font-weight:800;}
+.store-sub{font-size:13px;color:#5A6B78;margin-top:2px;}
+.week-box{color:#fff;border-radius:12px;padding:8px 16px;text-align:center;}
+.week-num{font-size:20px;font-weight:800;}
+.week-dates{font-size:10px;opacity:.92;line-height:1.3;margin-top:2px;}
+.tbl-wrap{overflow-x:auto;}
+table{width:100%;border-collapse:separate;border-spacing:3px;}
+th{padding:7px 4px;font-size:11px;font-weight:700;color:#5A6B78;text-align:center;}
+.emp-th{text-align:left;padding-left:8px;min-width:150px;}
+.sun-th{color:#C8002B;}
+.tot-th{color:#00A896;}
+td{vertical-align:middle;}
+.ec{display:flex;align-items:center;gap:8px;padding:6px 8px;}
+.av{width:28px;height:28px;border-radius:50%;color:#fff;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;flex-shrink:0;}
+.en{font-size:13px;font-weight:700;display:flex;flex-direction:column;}
+.es{font-size:10px;font-weight:500;color:#8A9AA8;}
+.sc{padding:0;}.sc.sun{opacity:.6;}
+.pill{border:1.5px solid;border-radius:9px;padding:5px 3px;display:flex;flex-direction:column;align-items:center;gap:1px;min-height:38px;justify-content:center;}
+.pill .lbl{font-size:10px;font-weight:700;}
+.pill .tm{font-size:9.5px;font-weight:600;}
+.pill .hr{font-size:10px;font-weight:800;}
+.empty{color:#C8D2DA;font-size:14px;text-align:center;}
+.sep{width:70%;height:1px;margin:2px 0;opacity:.3;}
+.tot{text-align:center;}
+.tot-h{font-size:14px;font-weight:800;}
+.tot-d{font-size:10px;font-weight:700;}
+.c-ok{color:#1A8A42;}.c-over{color:#B05A00;}.c-under{color:#C8002B;}
+.leg{display:flex;flex-wrap:wrap;gap:12px;margin-top:16px;padding-top:14px;border-top:1px solid #EEF2F5;}
+.li{display:flex;align-items:center;gap:5px;font-size:11px;font-weight:600;}
+.ld{width:12px;height:12px;border-radius:3px;}
+.ftr{display:flex;justify-content:space-between;margin-top:14px;font-size:11px;color:#8A9AA8;}
+@media print{
+  body{display:block;background:#fff;padding:0;margin:0;}
+  .toolbar,.toolbar-hint,.no-print{display:none!important;}
+  .page{width:100%;max-width:none;border-radius:0;box-shadow:none;margin:0;padding:8mm;}
+  @page{size:A4 landscape;margin:5mm;}
+}
+</style></head>
+<body>
+<div class="toolbar no-print">
+  <button class="btn b-print" onclick="window.print()">🖨️ Imprimer</button>
+  <button class="btn b-pdf" onclick="window.print()">📄 Sauvegarder en PDF</button>
+</div>
+<div class="toolbar-hint no-print">Toutes les boutiques · une par page. Pour le PDF : dans la fenêtre d'impression, choisissez « Enregistrer au format PDF ».</div>
+${pagesHTML}
+</body></html>`;
+
+  const blob = new Blob([html], { type:'text/html;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  window.open(url, '_blank');
+  setTimeout(() => URL.revokeObjectURL(url), 120000);
+}
+
 export async function exportToNotion({ store, employees, schedules, weekDates, shiftTypes, currentWeek, currentYear, logoDataUrl, allStores, getContractH }) {
   const sched = buildMergedSched(store, employees, schedules, currentYear, currentWeek, allStores);
   const storeColor = store.color || '#00C9B1';

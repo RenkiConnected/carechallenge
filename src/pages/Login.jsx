@@ -224,7 +224,7 @@ export default function Login({ logoUrl, onBack }) {
           )}
         </div>
 
-        <p style={{ textAlign:'center',marginTop:22,fontSize:15,color:'var(--dim)' }}>Care Planning © 2026 · v122</p>
+        <p style={{ textAlign:'center',marginTop:22,fontSize:15,color:'var(--dim)' }}>Care Planning © 2026 · v123</p>
       </div>
 
       <style>{`@keyframes spin{to{transform:rotate(360deg)}}`}</style>

@@ -713,7 +713,7 @@ function WeekNav({cw,setCw}){
 
 /* ── MAIN ─────────────────────────────────────────────────── */
 export default function PlanningEditor(){
-  const{stores,employees,shiftTypes,getSchedule,setShift,setBulkSchedule,currentWeek,setCurrentWeek,currentYear,selectedStore,setSelectedStore,getWeekDatesForCurrentWeek,leaveRequests,overtimeRecords,getEmpOvertimeBalance,resolveOvertime,deleteOvertimeEntry,updateOvertimeHours,authRole,schedules,currentEmp,getVisibleStoreIds,effectiveContractHours}=useApp();
+  const{stores,employees,shiftTypes,getSchedule,setShift,setBulkSchedule,currentWeek,setCurrentWeek,currentYear,selectedStore,setSelectedStore,getWeekDatesForCurrentWeek,leaveRequests,overtimeRecords,getEmpOvertimeBalance,resolveOvertime,deleteOvertimeEntry,updateOvertimeHours,authRole,schedules,currentEmp,getVisibleStoreIds,effectiveContractHours,isDirigeant}=useApp();
   const getContractH = React.useCallback((emp)=>effectiveContractHours(emp,currentWeek,currentYear),[effectiveContractHours,currentWeek,currentYear]);
   // Stores this user can assign shifts to (managed stores for managers, all for dirigeants)
   const manageableStores = React.useMemo(()=>{
@@ -1292,6 +1292,7 @@ export default function PlanningEditor(){
           <button className="btn btn-sec btn-sm" onClick={()=>setShowBorrow(true)}>👥 Ajouter</button>
           <button className="btn btn-primary btn-sm" onClick={()=>window.dispatchEvent(new CustomEvent('exportPDF',{detail:{storeId:activeStore,week:currentWeek}}))}>📄 PDF</button>
           <button className="btn btn-ghost btn-sm" title="Copier le planning en image pour Notion" onClick={()=>window.dispatchEvent(new CustomEvent('exportNotion',{detail:{storeId:activeStore,week:currentWeek}}))}>🖼️ Notion</button>
+          {isDirigeant && <button className="btn btn-sec btn-sm" title="PDF de toutes les boutiques, une par page" onClick={()=>window.dispatchEvent(new CustomEvent('exportAllPlanning',{detail:{week:currentWeek}}))}>📚 PDF toutes boutiques</button>}
         </div>
       </div>
 

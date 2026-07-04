@@ -14,7 +14,7 @@ import LeaveRequestPage from './pages/LeaveRequest';
 import LeaveAdmin from './pages/LeaveAdmin';
 import Vacations from './pages/Vacations';
 import Nav from './components/Nav';
-import { exportToPDF, exportToNotion } from './utils/pdfExport';
+import { exportToPDF, exportToNotion, exportAllStoresPlanningPDF } from './utils/pdfExport';
 
 function AppContent() {
   const { isAuthenticated, authRole, stores, employees, schedules, shiftTypes,
@@ -68,7 +68,18 @@ function AppContent() {
     };
     window.addEventListener('exportPDF', pdf);
     window.addEventListener('exportNotion', notion);
-    return () => { window.removeEventListener('exportPDF', pdf); window.removeEventListener('exportNotion', notion); };
+    const allPlanning = async (e) => {
+      const { week } = e.detail;
+      let logoDataUrl = null;
+      if (appSettings?.logoDataUrl) logoDataUrl = appSettings.logoDataUrl;
+      else {
+        try { const r=await fetch(appSettings?.logoUrl||'care-logo.png'); const b=await r.blob(); logoDataUrl=await new Promise(res=>{const rd=new FileReader();rd.onload=ev=>res(ev.target.result);rd.readAsDataURL(b);}); } catch {}
+      }
+      try { await exportAllStoresPlanningPDF({ stores, employees, schedules, weekDates: getWeekDatesForCurrentWeek(week), shiftTypes, currentWeek: week, currentYear, logoDataUrl, getContractH: (emp)=>effectiveContractHours(emp, week, currentYear) }); }
+      catch (err) { alert('Erreur PDF toutes boutiques : ' + err.message); }
+    };
+    window.addEventListener('exportAllPlanning', allPlanning);
+    return () => { window.removeEventListener('exportPDF', pdf); window.removeEventListener('exportNotion', notion); window.removeEventListener('exportAllPlanning', allPlanning); };
   }, [stores, employees, schedules, shiftTypes, currentWeek, currentYear, appSettings]);
 
   // Loading screen
