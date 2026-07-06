@@ -50,7 +50,24 @@ export function pronoWinBalls(person, mod) {
 }
 
 // Taux par ballon "normal" d'un joueur (palier courant, ou top buteur)
+// Journée SPÉCIALE : le 06/07/2026 uniquement, une liste de profils voit chaque ballon de forfait
+// passer à 20€ (quel que soit le palier). Actif seulement ce jour-là ; revient à la normale ensuite.
+export const SPECIAL_20_DAY = '2026-07-06'
+export const SPECIAL_20_RATE = 20
+export const SPECIAL_20_NAMES = ['adrien', 'antho', 'romain', 'cindy', 'sam', 'johan', 'damien', 'gillou']
+function todayKeyLocal() {
+  const d = new Date(); const p = n => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
+}
+export function hasSpecial20Today(player) {
+  if (todayKeyLocal() !== SPECIAL_20_DAY) return false
+  const nm = (player?.name || '').trim().toLowerCase()
+  return SPECIAL_20_NAMES.includes(nm)
+}
+
 function ballRateFor(player, players, totalGoals, s) {
+  // Journée spéciale 20€/ballon pour certains profils (06/07/2026 uniquement).
+  if (hasSpecial20Today(player)) return SPECIAL_20_RATE
   // Seuil de déclenchement du bonus top buteur = objectif de la partie (défaut: tier2Threshold)
   const objective = s.objective ?? s.tier2Threshold
   // TOP BUTEUR : dès que le total collectif dépasse l'objectif (ex. >50 partie 1, >100 partie 2)

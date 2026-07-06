@@ -1054,3 +1054,16 @@ img, svg, canvas { max-width:100%; }
 .elim-adjust-ok { background:#9b78ff; color:#111; border:none; border-radius:8px; padding:6px 14px;
   font-weight:800; cursor:pointer; font-family:'Barlow Condensed',sans-serif; min-height:34px; }
 .elim-adjust-ok:active { background:#8869e6; }
+
+/* Note d'ouverture — journée spéciale 20€/ballon (06/07/2026), affichée ~5 s */
+.special20-note { position:fixed; inset:0; z-index:6000; display:flex; align-items:center; justify-content:center;
+  background:rgba(4,10,22,.72); backdrop-filter:blur(4px); animation:special20In .35s ease; padding:20px; cursor:pointer; }
+.special20-card { max-width:440px; width:100%; text-align:center; padding:26px 22px;
+  background:linear-gradient(135deg,#12213f,#0d182c); border:2px solid rgba(255,215,0,.55);
+  border-radius:18px; box-shadow:0 20px 60px rgba(0,0,0,.6), 0 0 0 4px rgba(255,215,0,.08); }
+.special20-emoji { font-size:2.6rem; line-height:1; }
+.special20-title { font-family:'Bebas Neue',sans-serif; font-size:2rem; color:var(--gold); letter-spacing:1px; margin-top:8px; }
+.special20-names { font-family:'Barlow Condensed',sans-serif; font-weight:700; font-size:1.05rem; color:#fff; margin:10px 0; line-height:1.5; }
+.special20-sub { font-family:'Barlow Condensed',sans-serif; font-size:1.05rem; color:#ffe9a8; }
+.special20-sub b { color:#fff; }
+@keyframes special20In { from { opacity:0; transform:scale(.9);} to { opacity:1; transform:scale(1);} }

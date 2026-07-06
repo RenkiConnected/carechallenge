@@ -8,7 +8,7 @@ import Dashboard from './components/Dashboard'
 import Bracket, { setWinner as bracketSetWinner } from './components/Bracket'
 import Login from './components/Login'
 import WorldCupCountdown, { GROUP_PHASE_TS } from './components/WorldCupCountdown'
-import { getCurrentTier, getTierRate, DEFAULT_SETTINGS, PRONO_BONUS, computeElimDailyBonus, isGroupModule, pronoWinBalls, previousTripleWinnerId } from './utils/bonus'
+import { getCurrentTier, getTierRate, DEFAULT_SETTINGS, PRONO_BONUS, computeElimDailyBonus, isGroupModule, pronoWinBalls, previousTripleWinnerId, SPECIAL_20_DAY } from './utils/bonus'
 
 // Clé de jour locale 'AAAA-MM-JJ' (sert à la remise à zéro quotidienne de l'Élimination directe).
 const dayKeyOf = (d = new Date()) => {
@@ -376,7 +376,7 @@ export function mergeState(base, local, server) {
 }
 
 export default function App() {
-  const APP_VERSION = 'v38 · Prono 25e = ce que montre la carte' // repère visible : confirme que la dernière version est en ligne
+  const APP_VERSION = 'v39 · Journee 20e (8 profils) 06-07' // repère visible : confirme que la dernière version est en ligne
   const saved = loadLocal()
   const freshStart = useRef(!saved) // aucun stockage local au lancement
   // Pierres tombales : liste des id de joueurs supprimés (ne réapparaissent jamais).
@@ -451,6 +451,16 @@ export default function App() {
   // Message « pense à te déconnecter » affiché après CHAQUE modification (auto-masqué après 6 s).
   const [logoutHint, setLogoutHint] = useState(false)
   const logoutHintTimer = useRef(null)
+  // Note d'ouverture (5 s) le 06/07/2026 : profils passés à 20€/ballon pour la journée.
+  const [showSpecial20, setShowSpecial20] = useState(false)
+  useEffect(() => {
+    const d = new Date(); const p = n => String(n).padStart(2, '0')
+    const today = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
+    if (today !== SPECIAL_20_DAY) return
+    setShowSpecial20(true)
+    const t = setTimeout(() => setShowSpecial20(false), 5000)
+    return () => clearTimeout(t)
+  }, [])
   const hintLogout = useCallback(() => {
     setLogoutHint(true)
     if (logoutHintTimer.current) clearTimeout(logoutHintTimer.current)
@@ -1386,15 +1396,29 @@ export default function App() {
   const elimDoubles = elimDaily ? Object.values(elimDaily).filter(v => v === elimB2).length : 0     // 0..4
 
   // ── Porte d'entrée : page de connexion ─────────────────────────────────────
+  const special20Banner = showSpecial20 ? (
+    <div className="special20-note" role="status" onClick={() => setShowSpecial20(false)}>
+      <div className="special20-card">
+        <div className="special20-emoji">🎉🏆</div>
+        <div className="special20-title">Félicitations à eux !</div>
+        <div className="special20-names">Adrien · Antho · Romain · Cindy · Sam · Johan · Damien · Gillou</div>
+        <div className="special20-sub">Leurs forfaits passent à <b>20€ le ballon</b> pour la journée du <b>06/07/2026</b> 🎊</div>
+      </div>
+    </div>
+  ) : null
+
   if (!currentUser) {
     const rosterPlayers = (modules.find(m => (m.type || 'forfaits') === 'forfaits') || modules[0])?.players || []
     return (
-      <Login
-        players={rosterPlayers}
-        coaches={coaches}
-        onPick={(p) => setCurrentUser({ id: p.id, name: p.name, isCoach: !!p.isCoach })}
-        onManager={(pw) => { if (pw === 'Raphael2232') { setCurrentUser({ manager: true, name: 'Manager' }); setDashAuth(true); return true } return false }}
-      />
+      <>
+        {special20Banner}
+        <Login
+          players={rosterPlayers}
+          coaches={coaches}
+          onPick={(p) => setCurrentUser({ id: p.id, name: p.name, isCoach: !!p.isCoach })}
+          onManager={(pw) => { if (pw === 'Raphael2232') { setCurrentUser({ manager: true, name: 'Manager' }); setDashAuth(true); return true } return false }}
+        />
+      </>
     )
   }
 
@@ -1405,6 +1429,7 @@ export default function App() {
 
   return (
     <div className="app">
+      {special20Banner}
       <WorldCupCountdown
         dismissed={cdDismissed}
         onDismiss={() => setCdDismissed(true)}
