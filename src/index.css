@@ -1067,3 +1067,18 @@ img, svg, canvas { max-width:100%; }
 .special20-sub { font-family:'Barlow Condensed',sans-serif; font-size:1.05rem; color:#ffe9a8; }
 .special20-sub b { color:#fff; }
 @keyframes special20In { from { opacity:0; transform:scale(.9);} to { opacity:1; transform:scale(1);} }
+
+/* Message plein écran d'inactivité (10 s → avertissement + compte à rebours 15 s → déconnexion) */
+.idle-warn { position:fixed; inset:0; z-index:7000; display:flex; align-items:center; justify-content:center;
+  background:rgba(4,10,22,.86); backdrop-filter:blur(6px); animation:special20In .25s ease; padding:20px; }
+.idle-warn-card { max-width:420px; width:100%; text-align:center; padding:28px 24px;
+  background:linear-gradient(135deg,#3a1220,#1a0d14); border:2px solid rgba(231,76,60,.6);
+  border-radius:20px; box-shadow:0 20px 60px rgba(0,0,0,.7); }
+.idle-warn-emoji { font-size:2.8rem; }
+.idle-warn-title { font-family:'Bebas Neue',sans-serif; font-size:2.2rem; color:#fff; letter-spacing:1px; margin-top:6px; }
+.idle-warn-sub { font-family:'Barlow Condensed',sans-serif; font-size:1.05rem; color:#ffd9d0; margin-top:6px; }
+.idle-warn-count { font-family:'Bebas Neue',sans-serif; font-size:4.5rem; line-height:1; color:#e74c3c; margin:6px 0 0; }
+.idle-warn-secs { font-family:'Barlow Condensed',sans-serif; font-size:1rem; color:#ffb3a7; text-transform:uppercase; letter-spacing:1px; }
+.idle-warn-btn { margin-top:18px; width:100%; background:#2ecc71; color:#08210f; border:none; border-radius:12px;
+  padding:14px 18px; font-family:'Barlow Condensed',sans-serif; font-weight:800; font-size:1.15rem; letter-spacing:.4px; cursor:pointer; }
+.idle-warn-btn:active { background:#27ae60; }

@@ -116,6 +116,18 @@ const PARAGUAY_SETTINGS = {
   window: { from: '2026-07-04T09:00:00', to: '2026-07-04T22:59:00' },
 }
 
+// France–Maroc · QUART DE FINALE. Prédiction du score ouverte le JEUDI 9 juillet (09h00→20h50).
+// Les LIGNES (ballons) ne sont PAS ouvertes (ballsOpen:false) et SANS date : elles seront activées
+// quand le manager le dira. Gain par ligne gagnante : 25€.
+const MAROC_SETTINGS = {
+  pronoBonus: 25, feeds: 'none', knockout: true, ballsOpen: false,
+  homeFlag: '🇫🇷', homeName: 'FRANCE', homeCode: 'FRA',
+  awayFlag: '🇲🇦', awayName: 'MAROC', awayCode: 'MAR',
+  matchLabel: 'FRANCE VS MAROC',
+  phaseLabel: 'QUART DE FINALE',
+  window: { from: '2026-07-09T09:00:00', to: '2026-07-09T20:50:00' },
+}
+
 // Chargement local : si la clé principale a été vidée/réinitialisée, on récupère
 // automatiquement la DERNIÈRE bonne sauvegarde locale (filet de secours par appareil).
 function loadLocal() {
@@ -361,28 +373,50 @@ function mergeModule(b, l, s) {
   }
   return out
 }
+// Clé STABLE d'un module (pour les pierres tombales : une partie supprimée ne doit jamais revenir,
+// ni par la fusion, ni par l'auto-création, même après rechargement ou sur un autre appareil).
+export function moduleKey(m) {
+  if (!m) return ''
+  if (m.type === 'bracket') return 'bracket'
+  if (m.type === 'pronostic') return 'prono:' + (m.settings?.awayCode || m.name || m.id)
+  if (m.settings?.dailyBonus) return 'elim'
+  if (m.settings?.phase === 'poules') return 'poules'
+  return 'mod:' + m.id
+}
+
 export function mergeState(base, local, server) {
   const b = base || {}, l = local || {}, s = server || {}
   const bM = new Map((b.modules || []).map(m => [m.id, m]))
   const sM = new Map((s.modules || []).map(m => [m.id, m]))
   const seen = new Set()
   const modules = (l.modules || []).map(lm => { seen.add(lm.id); return mergeModule(bM.get(lm.id), lm, sM.get(lm.id)) })
-  ;(s.modules || []).forEach(sm => { if (!seen.has(sm.id)) modules.push(sm) }) // module ajouté ailleurs
+  ;(s.modules || []).forEach(sm => {
+    if (seen.has(sm.id)) return
+    if (bM.has(sm.id)) return // présent dans l'ancêtre, absent en local → NOUS l'avons supprimé : on ne le ré-ajoute pas
+    modules.push(sm)          // sinon, module ajouté ailleurs → on le garde
+  })
   const coaches = mergeById(b.coaches, l.coaches, s.coaches)
-  // Pierres tombales : UNION des suppressions (local + serveur + base) → une suppression
-  // faite n'importe où n'est JAMAIS perdue, et le joueur reste supprimé partout.
+  // Pierres tombales JOUEURS : union des suppressions.
   const deleted = [...new Set([...(b.deleted || []), ...(l.deleted || []), ...(s.deleted || [])])]
-  return { modules, coaches, deleted }
+  // Pierres tombales MODULES (par clé stable) : union → une partie supprimée reste supprimée partout.
+  const deletedMods = [...new Set([...(b.deletedMods || []), ...(l.deletedMods || []), ...(s.deletedMods || [])])]
+  const tomb = new Set(deletedMods)
+  const finalModules = modules.filter(m => !tomb.has(moduleKey(m)))
+  return { modules: finalModules.length ? finalModules : modules, coaches, deleted, deletedMods }
 }
 
 export default function App() {
-  const APP_VERSION = 'v39 · Journee 20e (8 profils) 06-07' // repère visible : confirme que la dernière version est en ligne
+  const APP_VERSION = 'v40 · Anti-resurrection + inactivite + Maroc' // repère visible : confirme que la dernière version est en ligne
   const saved = loadLocal()
   const freshStart = useRef(!saved) // aucun stockage local au lancement
   // Pierres tombales : liste des id de joueurs supprimés (ne réapparaissent jamais).
   const [deleted, setDeleted] = useState(() => saved?.deleted || [])
   const deletedRef = useRef(deleted)
   useEffect(() => { deletedRef.current = deleted }, [deleted])
+  // Pierres tombales MODULES : clés stables des parties supprimées (jamais recréées/ressuscitées).
+  const [deletedMods, setDeletedMods] = useState(() => saved?.deletedMods || [])
+  const deletedModsRef = useRef(deletedMods)
+  useEffect(() => { deletedModsRef.current = deletedMods }, [deletedMods])
   const [modules,    setModules]    = useState(() => reconcileModules(saved?.modules || [makeModule(1,'Préparation Mondiale'), makePronoModule(2)], saved?.deleted || []))
   const [coaches,    setCoaches]    = useState(() => saved?.coaches  || BASE_COACHES)
   const [activeMod,  setActiveMod]  = useState(() => saved?.activeMod || 1)
@@ -443,11 +477,29 @@ export default function App() {
   // Déconnexion automatique : retour à la page de connexion après 2 min d'inactivité,
   // ou dès qu'on quitte/masque la page. Libère aussi le verrou d'édition.
   const logout = useCallback(() => { releaseLock(); setCurrentUser(null); setDashAuth(false); setSelectedId(null) }, [releaseLock])
-  const idleTimer = useRef(null)
+  // Inactivité : à 10 s → message PLEIN ÉCRAN + compte à rebours de 15 s. À la fin → déconnexion.
+  // La moindre activité (souris, clavier, tactile) annule tout et remet à zéro.
+  const idleTimer = useRef(null)          // délai de 10 s avant l'avertissement
+  const idleCountTimer = useRef(null)     // intervalle 1 s du compte à rebours
+  const [idleWarn, setIdleWarn] = useState(false)
+  const [idleSecs, setIdleSecs] = useState(15)
+  const clearIdleTimers = useCallback(() => {
+    if (idleTimer.current) { clearTimeout(idleTimer.current); idleTimer.current = null }
+    if (idleCountTimer.current) { clearInterval(idleCountTimer.current); idleCountTimer.current = null }
+  }, [])
   const resetIdle = useCallback(() => {
-    if (idleTimer.current) clearTimeout(idleTimer.current)
-    idleTimer.current = setTimeout(() => logout(), 120000) // 2 minutes
-  }, [logout])
+    clearIdleTimers()
+    setIdleWarn(false)
+    idleTimer.current = setTimeout(() => {
+      setIdleSecs(15); setIdleWarn(true)
+      idleCountTimer.current = setInterval(() => {
+        setIdleSecs(prev => {
+          if (prev <= 1) { clearIdleTimers(); setIdleWarn(false); logout(); return 0 }
+          return prev - 1
+        })
+      }, 1000)
+    }, 10000) // 10 secondes d'inactivité avant l'avertissement
+  }, [logout, clearIdleTimers])
   // Message « pense à te déconnecter » affiché après CHAQUE modification (auto-masqué après 6 s).
   const [logoutHint, setLogoutHint] = useState(false)
   const logoutHintTimer = useRef(null)
@@ -481,12 +533,12 @@ export default function App() {
     }
   }, [])
   useEffect(() => {
-    if (!currentUser) { if (idleTimer.current) clearTimeout(idleTimer.current); return }
+    if (!currentUser) { clearIdleTimers(); setIdleWarn(false); return }
     resetIdle()
     // À la connexion : on prend le jeton s'il est libre/périmé (sinon on reste en lecture seule).
     if (!lockFresh(editLockRef.current) || editLockRef.current?.holderId === clientId.current) acquireLock()
     const onAct = () => resetIdle()
-    const evs = ['pointerdown', 'keydown', 'touchstart', 'scroll']
+    const evs = ['pointerdown', 'keydown', 'touchstart', 'scroll', 'mousemove']
     evs.forEach(e => window.addEventListener(e, onAct, { passive: true }))
     // Battement de cœur : si on détient le jeton on le rafraîchit ; sinon, s'il est
     // libre/périmé, on le prend (on devient éditeur quand le précédent part).
@@ -494,22 +546,16 @@ export default function App() {
       if (editLockRef.current?.holderId === clientId.current) refreshLock()
       else if (!lockFresh(editLockRef.current)) acquireLock()
     }, 20000)
-    // Passage en ARRIÈRE-PLAN (écran verrouillé, changement d'appli, notification…) :
-    //  • on FORCE la sauvegarde tout de suite (rien n'est perdu, surtout le Tableau) ;
-    //  • on LIBÈRE la main pour les autres ;
-    //  • mais on RESTE connecté, et on met en pause le minuteur d'inactivité.
-    // RETOUR au premier plan : on reprend la main si elle est libre et on relance le minuteur.
     const onVis = () => {
       if (document.hidden) {
         flushSave()
         releaseLock()
-        if (idleTimer.current) { clearTimeout(idleTimer.current); idleTimer.current = null }
+        clearIdleTimers(); setIdleWarn(false)
       } else {
         if (!lockFresh(editLockRef.current) || editLockRef.current?.holderId === clientId.current) acquireLock()
         resetIdle()
       }
     }
-    // Fermeture réelle de l'onglet : sauvegarde forcée + libération de la main (pas de déconnexion).
     const onHide = () => { flushSave(); releaseLock() }
     document.addEventListener('visibilitychange', onVis)
     window.addEventListener('pagehide', onHide)
@@ -518,9 +564,9 @@ export default function App() {
       document.removeEventListener('visibilitychange', onVis)
       window.removeEventListener('pagehide', onHide)
       clearInterval(hb)
-      if (idleTimer.current) clearTimeout(idleTimer.current)
+      clearIdleTimers()
     }
-  }, [currentUser, resetIdle, logout, acquireLock, refreshLock, releaseLock, flushSave])
+  }, [currentUser, resetIdle, logout, acquireLock, refreshLock, releaseLock, flushSave, clearIdleTimers])
 
   // Abonnement temps réel au jeton d'édition (qui modifie en ce moment).
   useEffect(() => {
@@ -577,22 +623,23 @@ export default function App() {
   const hydrated = useRef(false)
   const savedTs = saved?.updatedAt || 0
   // Ancêtre commun (dernier état synchronisé) et dernier état serveur connu — pour la fusion 3-way.
-  const baseRef = useRef(saved ? { modules: saved.modules, coaches: saved.coaches, deleted: saved.deleted || [] } : null)
+  const baseRef = useRef(saved ? { modules: saved.modules, coaches: saved.coaches, deleted: saved.deleted || [], deletedMods: saved.deletedMods || [] } : null)
   const serverRef = useRef(null)
   const mergeReflect = useRef(false)
   // Snapshot de l'état courant (pour pousser/réparer le serveur)
-  const stateRef = useRef({ modules, coaches, activeMod, deleted })
-  useEffect(() => { stateRef.current = { modules, coaches, activeMod, deleted } }, [modules, coaches, activeMod, deleted])
+  const stateRef = useRef({ modules, coaches, activeMod, deleted, deletedMods })
+  useEffect(() => { stateRef.current = { modules, coaches, activeMod, deleted, deletedMods } }, [modules, coaches, activeMod, deleted, deletedMods])
 
   // Fusionne notre état avec les éventuelles modifs concurrentes du serveur (anti-écrasement).
   const mergeForWrite = useCallback((m, c) => {
     if (baseRef.current && serverRef.current && !looksLikeBootstrap(serverRef.current) &&
         _diff(serverRef.current.modules, baseRef.current.modules)) {
-      const merged = mergeState(baseRef.current, { modules: m, coaches: c, deleted: deletedRef.current }, serverRef.current)
+      const merged = mergeState(baseRef.current, { modules: m, coaches: c, deleted: deletedRef.current, deletedMods: deletedModsRef.current }, serverRef.current)
       if (_diff(merged.deleted || [], deletedRef.current || [])) setDeleted(merged.deleted)
-      return { modules: reconcileModules(merged.modules, merged.deleted), coaches: merged.coaches, deleted: merged.deleted }
+      if (_diff(merged.deletedMods || [], deletedModsRef.current || [])) setDeletedMods(merged.deletedMods)
+      return { modules: reconcileModules(merged.modules, merged.deleted), coaches: merged.coaches, deleted: merged.deleted, deletedMods: merged.deletedMods }
     }
-    return { modules: m, coaches: c, deleted: deletedRef.current }
+    return { modules: m, coaches: c, deleted: deletedRef.current, deletedMods: deletedModsRef.current }
   }, [])
 
   // Écrit immédiatement l'état courant sur Firebase (réparation / restauration), avec horodatage neuf
@@ -608,7 +655,7 @@ export default function App() {
     const now = Date.now()
     lastLocalEdit.current = now
     lastAcceptedAt.current = now
-    const data = { modules: m, coaches: c, deleted: deletedRef.current, activeMod: am, updatedAt: now, clientId: clientId.current }
+    const data = { modules: m, coaches: c, deleted: deletedRef.current, deletedMods: deletedModsRef.current, activeMod: am, updatedAt: now, clientId: clientId.current }
     saveLocal(data)
     if (isConfigured && db) {
       if (saveTimer.current) clearTimeout(saveTimer.current)
@@ -618,8 +665,8 @@ export default function App() {
 
   // Sauvegarde : télécharge un fichier JSON de toutes les données
   const exportData = useCallback(() => {
-    const { modules: m, coaches: c, activeMod: am, deleted: dl } = stateRef.current
-    const blob = new Blob([JSON.stringify({ modules: m, coaches: c, deleted: dl, activeMod: am, updatedAt: Date.now() }, null, 2)], { type: 'application/json' })
+    const { modules: m, coaches: c, activeMod: am, deleted: dl, deletedMods: dml } = stateRef.current
+    const blob = new Blob([JSON.stringify({ modules: m, coaches: c, deleted: dl, deletedMods: dml, activeMod: am, updatedAt: Date.now() }, null, 2)], { type: 'application/json' })
     const a = document.createElement('a')
     a.href = URL.createObjectURL(blob)
     a.download = `care-challenges-sauvegarde-${new Date().toISOString().slice(0,10)}.json`
@@ -704,18 +751,20 @@ export default function App() {
           // Pierres tombales : on UNIT nos suppressions locales avec celles du serveur.
           const dl = [...new Set([...(deletedRef.current || []), ...((d.deleted) || [])])]
           if (_diff(dl, deletedRef.current || [])) setDeleted(dl)
+          const dmods = [...new Set([...(deletedModsRef.current || []), ...((d.deletedMods) || [])])]
+          if (_diff(dmods, deletedModsRef.current || [])) setDeletedMods(dmods)
+          const tomb = new Set(dmods)
           applyingRemote.current = true
           if (saveTimer.current) clearTimeout(saveTimer.current)
-          const reconciled0 = d.modules ? reconcileModules(d.modules, dl) : null
+          const reconciled0 = d.modules ? reconcileModules(d.modules, dl).filter(m => !tomb.has(moduleKey(m))) : null
           if (reconciled0) setModules(reconciled0)
           if (d.coaches) setCoaches(d.coaches)
-          baseRef.current = { modules: reconciled0 || d.modules, coaches: d.coaches, deleted: dl }
+          baseRef.current = { modules: reconciled0 || d.modules, coaches: d.coaches, deleted: dl, deletedMods: dmods }
           setGotRemote(true); lastAcceptedAt.current = ts; hydrated.current = true
-          // Si une pierre tombale a retiré un joueur encore présent côté serveur (repoussé par un
-          // autre appareil / ancienne version) → on CORRIGE immédiatement le serveur.
+          // Si une pierre tombale a retiré un joueur/partie encore présent côté serveur → on CORRIGE le serveur.
           if (reconciled0 && _diff(reconciled0, reconcileModules(d.modules, []))) {
             const now = Date.now(); lastLocalEdit.current = now; lastAcceptedAt.current = now
-            const data = { modules: reconciled0, coaches: d.coaches, deleted: dl, activeMod: stateRef.current.activeMod, updatedAt: now, clientId: clientId.current }
+            const data = { modules: reconciled0, coaches: d.coaches, deleted: dl, deletedMods: dmods, activeMod: stateRef.current.activeMod, updatedAt: now, clientId: clientId.current }
             saveLocal(data)
             if (isConfigured && db) setDoc(doc(db, 'challenge', 'state'), data).catch(() => {})
           }
@@ -728,9 +777,11 @@ export default function App() {
         // 3c) FUSION À LA LECTURE : on combine l'état serveur avec NOS ajouts locaux pas encore
         //     sauvegardés (délai de sauvegarde). On ne perd ainsi JAMAIS un forfait en cours.
         const localNow = stateRef.current
-        const merged = mergeState(baseRef.current, localNow, { modules: d.modules, coaches: d.coaches, deleted: d.deleted || [] })
+        const merged = mergeState(baseRef.current, localNow, { modules: d.modules, coaches: d.coaches, deleted: d.deleted || [], deletedMods: d.deletedMods || [] })
         if (_diff(merged.deleted || [], deletedRef.current || [])) setDeleted(merged.deleted)
-        const reconciled = reconcileModules(merged.modules, merged.deleted)
+        if (_diff(merged.deletedMods || [], deletedModsRef.current || [])) setDeletedMods(merged.deletedMods)
+        const tomb2 = new Set(merged.deletedMods || [])
+        const reconciled = reconcileModules(merged.modules, merged.deleted).filter(m => !tomb2.has(moduleKey(m)))
         const haveLocalEdits = _diff(reconciled, reconcileModules(d.modules, d.deleted || [])) || _diff(merged.coaches || [], d.coaches || [])
         applyingRemote.current = true
         if (saveTimer.current) clearTimeout(saveTimer.current)
@@ -744,7 +795,7 @@ export default function App() {
           // Nos ajouts/suppressions n'étaient pas encore sur le serveur → on POUSSE le résultat fusionné.
           const now = Date.now()
           lastLocalEdit.current = now; lastAcceptedAt.current = now
-          const data = { modules: reconciled, coaches: merged.coaches || [], deleted: merged.deleted || [], activeMod: stateRef.current.activeMod, updatedAt: now, clientId: clientId.current }
+          const data = { modules: reconciled, coaches: merged.coaches || [], deleted: merged.deleted || [], deletedMods: merged.deletedMods || [], activeMod: stateRef.current.activeMod, updatedAt: now, clientId: clientId.current }
           saveLocal(data)
           setDoc(doc(db,'challenge','state'), data).catch(e => { setFbError(e.code||''); setFbStatus('offline') })
         }
@@ -801,6 +852,7 @@ export default function App() {
   const p2Done = useRef(false)
   useEffect(() => {
     if (p2Done.current) return
+    if (deletedModsRef.current.includes('poules')) { p2Done.current = true; return } // partie supprimée → ne pas recréer
     // attendre d'avoir l'état réel (serveur si en ligne, sinon local)
     if (isConfigured && db && !hydrated.current && fbStatus === 'connecting') return
     const hasPart2 = modules.some(m => m.settings?.phase === 'poules')
@@ -819,6 +871,7 @@ export default function App() {
   const senDone = useRef(false)
   useEffect(() => {
     if (senDone.current) return
+    if (deletedModsRef.current.includes('prono:SEN')) { senDone.current = true; return } // partie supprimée → ne pas recréer
     // On attend d'avoir LU le serveur (sinon on risquerait un doublon avant la synchro).
     if (isConfigured && db && !hydrated.current) return
     const hasSen = modules.some(m => m.type === 'pronostic' && m.settings?.awayCode === 'SEN')
@@ -839,6 +892,7 @@ export default function App() {
   const irakDone = useRef(false)
   useEffect(() => {
     if (irakDone.current) return
+    if (deletedModsRef.current.includes('prono:IRQ')) { irakDone.current = true; return } // partie supprimée → ne pas recréer
     if (isConfigured && db && !hydrated.current) return // attend la lecture serveur (anti-doublon)
     const hasIrak = modules.some(m => m.type === 'pronostic' && m.settings?.awayCode === 'IRQ')
     if (hasIrak) { irakDone.current = true; return } // déjà présent → rien à faire
@@ -858,6 +912,7 @@ export default function App() {
   const norDone = useRef(false)
   useEffect(() => {
     if (norDone.current) return
+    if (deletedModsRef.current.includes('prono:NOR')) { norDone.current = true; return } // partie supprimée → ne pas recréer
     if (isConfigured && db && !hydrated.current) return // attend la lecture serveur (anti-doublon)
     const hasNor = modules.some(m => m.type === 'pronostic' && m.settings?.awayCode === 'NOR')
     if (hasNor) { norDone.current = true; return }
@@ -876,6 +931,7 @@ export default function App() {
   const sweDone = useRef(false)
   useEffect(() => {
     if (sweDone.current) return
+    if (deletedModsRef.current.includes('prono:SWE')) { sweDone.current = true; return } // partie supprimée → ne pas recréer
     if (isConfigured && db && !hydrated.current) return
     if (modules.some(m => m.type === 'pronostic' && m.settings?.awayCode === 'SWE')) { sweDone.current = true; return }
     if (!modules.some(m => m.settings?.phase === 'poules')) return
@@ -894,6 +950,7 @@ export default function App() {
   const paraDone = useRef(false)
   useEffect(() => {
     if (paraDone.current) return
+    if (deletedModsRef.current.includes('prono:PAR')) { paraDone.current = true; return } // partie supprimée → ne pas recréer
     if (isConfigured && db && !hydrated.current) return
     if (modules.some(m => m.type === 'pronostic' && m.settings?.awayCode === 'PAR')) { paraDone.current = true; return }
     if (!modules.some(m => m.settings?.phase === 'poules')) return
@@ -904,6 +961,25 @@ export default function App() {
       if (prev.some(m => m.type === 'pronostic' && m.settings?.awayCode === 'PAR')) return prev
       const players = playersFromRoster(prev, 'pronostic')
       return [...prev, { id: nid, name: 'France - Paraguay', type: 'pronostic', players, coachData: {}, settings: { ...PARAGUAY_SETTINGS } }]
+    })
+  }, [modules, fbStatus])
+
+  // France–Maroc · Quart de finale (auto-créé après la Phase de Poules). Prédiction ouverte le 09/07,
+  // ballons FERMÉS pour l'instant (ballsOpen:false, sans date).
+  const marocDone = useRef(false)
+  useEffect(() => {
+    if (marocDone.current) return
+    if (deletedModsRef.current.includes('prono:MAR')) { marocDone.current = true; return } // partie supprimée → ne pas recréer
+    if (isConfigured && db && !hydrated.current) return
+    if (modules.some(m => m.type === 'pronostic' && m.settings?.awayCode === 'MAR')) { marocDone.current = true; return }
+    if (!modules.some(m => m.settings?.phase === 'poules')) return
+    marocDone.current = true
+    localStorage.setItem('fc2026_maroc', 'done')
+    const nid = uniqueId()
+    setModules(prev => {
+      if (prev.some(m => m.type === 'pronostic' && m.settings?.awayCode === 'MAR')) return prev
+      const players = playersFromRoster(prev, 'pronostic')
+      return [...prev, { id: nid, name: 'France - Maroc', type: 'pronostic', players, coachData: {}, settings: { ...MAROC_SETTINGS } }]
     })
   }, [modules, fbStatus])
 
@@ -951,6 +1027,7 @@ export default function App() {
     (m.type !== 'pronostic' && (m.name || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').includes('elimination directe'))
   useEffect(() => {
     if (elimDone.current) return
+    if (deletedModsRef.current.includes('elim')) { elimDone.current = true; return } // partie supprimée → ne pas recréer
     if (isConfigured && db && !hydrated.current) return // attend la lecture serveur (anti-doublon)
     if (modules.some(isElim)) { elimDone.current = true; return } // déjà présent (créé à la main ou ailleurs)
     if (!modules.some(m => m.settings?.phase === 'poules')) return // attend la Phase de Poules
@@ -1361,11 +1438,14 @@ export default function App() {
   const removeModule = useCallback((id) => {
     setModules(prev => {
       if (prev.length <= 1) return prev
+      const target = prev.find(m => m.id === id)
+      if (target) { const k = moduleKey(target); setDeletedMods(dm => dm.includes(k) ? dm : [...dm, k]) }
       const next = prev.filter(m => m.id !== id)
       setActiveMod(am => am === id ? next[0].id : am)
       return next
     })
-  }, [])
+    hintLogout()
+  }, [hintLogout])
 
   const resetModScores = useCallback(() => {
     setActivePlayers(prev => prev.map(p =>
@@ -1430,6 +1510,18 @@ export default function App() {
   return (
     <div className="app">
       {special20Banner}
+      {idleWarn && (
+        <div className="idle-warn" role="alertdialog" onClick={resetIdle}>
+          <div className="idle-warn-card">
+            <div className="idle-warn-emoji">⏳</div>
+            <div className="idle-warn-title">Toujours là ?</div>
+            <div className="idle-warn-sub">Par sécurité, tu vas être déconnecté dans</div>
+            <div className="idle-warn-count">{idleSecs}</div>
+            <div className="idle-warn-secs">seconde{idleSecs > 1 ? 's' : ''}</div>
+            <button className="idle-warn-btn" onClick={resetIdle}>Je suis là — rester connecté</button>
+          </div>
+        </div>
+      )}
       <WorldCupCountdown
         dismissed={cdDismissed}
         onDismiss={() => setCdDismissed(true)}
