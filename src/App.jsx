@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useCallback } from 'react'
-import { db, isConfigured, doc, setDoc, onSnapshot, increment } from './firebase'
+import { db, isConfigured, doc, setDoc, onSnapshot } from './firebase'
 
-const APP_VERSION = 'v41 · Compteur de lignes (Back to School)'
+const APP_VERSION = 'v42 · Compteur partage (sync corrigee)'
 const DOC_ID = 'lineCounter2026'
 const OBJECTIVE = 80
 const LS_KEY = 'lines_counter_v1'
@@ -68,6 +68,22 @@ export default function App() {
     try { localStorage.setItem(LS_KEY, JSON.stringify({ count: c, resetKey: rk })) } catch { /* ignore */ }
   }, [])
 
+  const [syncErr, setSyncErr] = useState(false)
+  const writeTimer = useRef(null)
+  // Écrit la valeur ACTUELLE du compteur sur le serveur (écriture directe, comme l'appli qui
+  // se synchronisait bien). Regroupée sur 250 ms pour ne pas écrire à chaque clic rapide.
+  const writeNow = useCallback(() => {
+    if (!isConfigured || !db) return
+    const ref = doc(db, 'challenge', DOC_ID)
+    setDoc(ref, { count: countRef.current, resetKey: resetKeyRef.current || 'init', updatedAt: Date.now() }, { merge: true })
+      .then(() => setSyncErr(false))
+      .catch(() => setSyncErr(true))
+  }, [])
+  const scheduleWrite = useCallback(() => {
+    if (writeTimer.current) clearTimeout(writeTimer.current)
+    writeTimer.current = setTimeout(writeNow, 250)
+  }, [writeNow])
+
   // Synchro temps réel : tout le monde voit le même compteur.
   useEffect(() => {
     if (!isConfigured || !db) return
@@ -75,19 +91,31 @@ export default function App() {
     const unsub = onSnapshot(ref, snap => {
       setOnline(true)
       const d = snap.exists() ? snap.data() : null
-      if (!d) return
+      if (!d) { return } // doc pas encore créé → le premier clic le créera
       const serverCount = d.count || 0
       const serverRK = d.resetKey || 'init'
       if (serverRK !== resetKeyRef.current) {
-        // Réinitialisation faite quelque part → on adopte la valeur serveur (peut descendre).
+        // Réinitialisation faite ailleurs → on adopte la valeur serveur (peut redescendre à 0).
         setResetKey(serverRK); setCount(serverCount); persistLocal(serverCount, serverRK)
-      } else {
-        // Sinon on prend le maximum (nos clics + ceux des autres, jamais de recul).
-        setCount(prev => { const n = Math.max(prev, serverCount); persistLocal(n, serverRK); return n })
+      } else if (serverCount > countRef.current) {
+        // Le serveur a plus (les clics des autres) → on adopte.
+        setCount(serverCount); persistLocal(serverCount, serverRK)
+      } else if (countRef.current > serverCount) {
+        // NOUS avons plus (nos clics pas encore écrits) → on POUSSE notre valeur.
+        scheduleWrite()
       }
-    }, () => setOnline(false))
-    return () => unsub()
-  }, [persistLocal])
+    }, () => { setOnline(false); setSyncErr(true) })
+    return () => { unsub(); if (writeTimer.current) clearTimeout(writeTimer.current) }
+  }, [persistLocal, scheduleWrite])
+
+  // Sauvegarde forcée si on quitte/masque l'appli (mobile) avant l'écriture regroupée de 250 ms.
+  useEffect(() => {
+    const flush = () => { if (writeTimer.current) { clearTimeout(writeTimer.current); writeTimer.current = null; writeNow() } }
+    const onVis = () => { if (document.hidden) flush() }
+    document.addEventListener('visibilitychange', onVis)
+    window.addEventListener('pagehide', flush)
+    return () => { document.removeEventListener('visibilitychange', onVis); window.removeEventListener('pagehide', flush) }
+  }, [writeNow])
 
   const spawnPop = useCallback(() => {
     const id = rid()
@@ -99,24 +127,21 @@ export default function App() {
   }, [])
 
   const addLine = useCallback(() => {
-    // Optimiste : on incrémente tout de suite (fluide), le serveur suit.
-    setCount(c => { const n = c + 1; persistLocal(n, resetKeyRef.current); return n })
+    // Optimiste : on incrémente tout de suite (fluide), puis on enregistre sur le serveur.
+    setCount(c => { const n = c + 1; countRef.current = n; persistLocal(n, resetKeyRef.current); return n })
     spawnPop()
     setPressed(true); setTimeout(() => setPressed(false), 130)
     if (navigator.vibrate) { try { navigator.vibrate(12) } catch { /* ignore */ } }
-    if (isConfigured && db) {
-      const ref = doc(db, 'challenge', DOC_ID)
-      // increment ATOMIQUE : aucun clic perdu même si plusieurs personnes cliquent en même temps.
-      setDoc(ref, { count: increment(1), resetKey: resetKeyRef.current || 'init', updatedAt: Date.now() }, { merge: true }).catch(() => {})
-    }
-  }, [persistLocal, spawnPop])
+    scheduleWrite()
+  }, [persistLocal, spawnPop, scheduleWrite])
 
   const doReset = useCallback(() => {
     const rk = rid()
-    setResetKey(rk); setCount(0); persistLocal(0, rk); setConfirmReset(false)
+    setResetKey(rk); setCount(0); countRef.current = 0; resetKeyRef.current = rk
+    persistLocal(0, rk); setConfirmReset(false)
     if (isConfigured && db) {
       const ref = doc(db, 'challenge', DOC_ID)
-      setDoc(ref, { count: 0, resetKey: rk, updatedAt: Date.now() }, { merge: true }).catch(() => {})
+      setDoc(ref, { count: 0, resetKey: rk, updatedAt: Date.now() }, { merge: true }).catch(() => setSyncErr(true))
     }
   }, [persistLocal])
 
@@ -207,7 +232,7 @@ export default function App() {
 
       <footer className="lc-footer">
         <button className="lc-reset" onClick={() => setConfirmReset(true)}>↺ Réinitialiser</button>
-        <span className="lc-status">{isConfigured ? (online ? '🟢 Partagé en direct' : '🟡 Reconnexion…') : '📴 Local'}</span>
+        <span className="lc-status">{!isConfigured ? '📴 Local (non partagé)' : syncErr ? '⚠️ Erreur enregistrement' : online ? '🟢 Partagé en direct' : '🟡 Connexion…'}</span>
         <span className="lc-version">{APP_VERSION}</span>
       </footer>
 
