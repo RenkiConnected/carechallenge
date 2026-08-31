@@ -9,7 +9,7 @@
 // =============================================
 
 import { initializeApp } from 'firebase/app'
-import { getFirestore, doc, setDoc, onSnapshot } from 'firebase/firestore'
+import { getFirestore, doc, setDoc, onSnapshot, increment } from 'firebase/firestore'
 
 const env = import.meta.env || {}
 
@@ -35,4 +35,4 @@ try {
   console.warn('[Firebase] Init échouée, mode localStorage activé', err)
 }
 
-export { db, isConfigured, doc, setDoc, onSnapshot }
+export { db, isConfigured, doc, setDoc, onSnapshot, increment }
