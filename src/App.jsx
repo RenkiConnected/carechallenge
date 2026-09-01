@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState, useCallback } from 'react'
 import { db, isConfigured, doc, setDoc, onSnapshot } from './firebase'
 
-const APP_VERSION = 'v43 · Diagnostic + reessais auto'
-const DOC_ID = 'lineCounter2026'
+const APP_VERSION = 'v44 · Enregistrement corrige'
+// On écrit dans le document 'state' : c'est le chemin qui fonctionnait déjà (règles OK).
+// On utilise des champs DÉDIÉS (lineCount/lineResetKey) pour ne pas toucher aux anciennes données.
+const DOC_ID = 'state'
 const OBJECTIVE = 80
 const LS_KEY = 'lines_counter_v1'
 
@@ -79,7 +81,7 @@ export default function App() {
   const writeNow = useCallback(() => {
     if (!isConfigured || !db) return
     const ref = doc(db, 'challenge', DOC_ID)
-    setDoc(ref, { count: countRef.current, resetKey: resetKeyRef.current || 'init', updatedAt: Date.now() }, { merge: true })
+    setDoc(ref, { lineCount: countRef.current, lineResetKey: resetKeyRef.current || 'init', lineUpdatedAt: Date.now() }, { merge: true })
       .then(() => {
         setSyncErr(false); setErrCode('')
         retryDelay.current = 1000
@@ -105,8 +107,8 @@ export default function App() {
       setOnline(true)
       const d = snap.exists() ? snap.data() : null
       if (!d) { return } // doc pas encore créé → le premier clic le créera
-      const serverCount = d.count || 0
-      const serverRK = d.resetKey || 'init'
+      const serverCount = d.lineCount || 0
+      const serverRK = d.lineResetKey || 'init'
       if (serverRK !== resetKeyRef.current) {
         // Réinitialisation faite ailleurs → on adopte la valeur serveur (peut redescendre à 0).
         setResetKey(serverRK); setCount(serverCount); persistLocal(serverCount, serverRK)
@@ -154,7 +156,7 @@ export default function App() {
     persistLocal(0, rk); setConfirmReset(false)
     if (isConfigured && db) {
       const ref = doc(db, 'challenge', DOC_ID)
-      setDoc(ref, { count: 0, resetKey: rk, updatedAt: Date.now() }, { merge: true }).catch(() => setSyncErr(true))
+      setDoc(ref, { lineCount: 0, lineResetKey: rk, lineUpdatedAt: Date.now() }, { merge: true }).catch(() => setSyncErr(true))
     }
   }, [persistLocal])
 
