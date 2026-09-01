@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useCallback } from 'react'
 import { db, isConfigured, doc, setDoc, onSnapshot } from './firebase'
 
-const APP_VERSION = 'v42 · Compteur partage (sync corrigee)'
+const APP_VERSION = 'v43 · Diagnostic + reessais auto'
 const DOC_ID = 'lineCounter2026'
 const OBJECTIVE = 80
 const LS_KEY = 'lines_counter_v1'
@@ -69,15 +69,28 @@ export default function App() {
   }, [])
 
   const [syncErr, setSyncErr] = useState(false)
+  const [errCode, setErrCode] = useState('')
   const writeTimer = useRef(null)
-  // Écrit la valeur ACTUELLE du compteur sur le serveur (écriture directe, comme l'appli qui
-  // se synchronisait bien). Regroupée sur 250 ms pour ne pas écrire à chaque clic rapide.
+  const retryTimer = useRef(null)
+  const retryDelay = useRef(1000)
+  // Écrit la valeur ACTUELLE du compteur sur le serveur. En cas d'échec (règles Firebase,
+  // réseau…), on RÉESSAIE automatiquement : aucun clic n'est perdu, et dès que ça repasse,
+  // la valeur locale (conservée sur l'appareil) est envoyée.
   const writeNow = useCallback(() => {
     if (!isConfigured || !db) return
     const ref = doc(db, 'challenge', DOC_ID)
     setDoc(ref, { count: countRef.current, resetKey: resetKeyRef.current || 'init', updatedAt: Date.now() }, { merge: true })
-      .then(() => setSyncErr(false))
-      .catch(() => setSyncErr(true))
+      .then(() => {
+        setSyncErr(false); setErrCode('')
+        retryDelay.current = 1000
+        if (retryTimer.current) { clearTimeout(retryTimer.current); retryTimer.current = null }
+      })
+      .catch(e => {
+        setSyncErr(true); setErrCode(e?.code || e?.message || 'inconnue')
+        // Nouvelle tentative, délai qui double jusqu'à 30 s.
+        if (retryTimer.current) clearTimeout(retryTimer.current)
+        retryTimer.current = setTimeout(() => { retryDelay.current = Math.min(retryDelay.current * 2, 30000); writeNow() }, retryDelay.current)
+      })
   }, [])
   const scheduleWrite = useCallback(() => {
     if (writeTimer.current) clearTimeout(writeTimer.current)
@@ -232,7 +245,7 @@ export default function App() {
 
       <footer className="lc-footer">
         <button className="lc-reset" onClick={() => setConfirmReset(true)}>↺ Réinitialiser</button>
-        <span className="lc-status">{!isConfigured ? '📴 Local (non partagé)' : syncErr ? '⚠️ Erreur enregistrement' : online ? '🟢 Partagé en direct' : '🟡 Connexion…'}</span>
+        <span className="lc-status">{!isConfigured ? '📴 Local (non partagé)' : syncErr ? `⚠️ ${errCode}` : online ? '🟢 Partagé en direct' : '🟡 Connexion…'}</span>
         <span className="lc-version">{APP_VERSION}</span>
       </footer>
 
