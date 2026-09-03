@@ -157,3 +157,11 @@ button{ font-family:inherit; }
   .lc-btn{ width:175px; height:175px; }
   .lc-btn-pencil{ font-size:2.6rem; }
 }
+
+/* Ligne d'info : date limite + minimum/maximum */
+.lc-deadline{ margin-top:8px; display:inline-block; background:#fff; border:2px solid #e7f0ea;
+  border-radius:999px; padding:6px 14px; font-size:.82rem; color:var(--ink-soft); }
+.lc-deadline b{ color:var(--green-d); }
+/* Bouton quand le maximum est atteint */
+.lc-btn-done{ background:radial-gradient(circle at 35% 30%,#dfe7e2,#c2d2c9 55%,#adbfb5) !important;
+  box-shadow:0 12px 0 #9fb2a7, 0 20px 34px rgba(120,140,130,.4) !important; color:#4a5a51 !important; cursor:default; }

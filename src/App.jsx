@@ -1,49 +1,42 @@
 import { useEffect, useRef, useState, useCallback } from 'react'
 import { db, isConfigured, doc, setDoc, onSnapshot } from './firebase'
 
-const APP_VERSION = 'v44 · Enregistrement corrige'
+const APP_VERSION = 'v45 · Bareme 141-340 · 30 septembre'
 // On écrit dans le document 'state' : c'est le chemin qui fonctionnait déjà (règles OK).
 // On utilise des champs DÉDIÉS (lineCount/lineResetKey) pour ne pas toucher aux anciennes données.
 const DOC_ID = 'state'
-const OBJECTIVE = 80
+const OBJECTIVE = 140          // minimum à atteindre (les 140 premières lignes ne rapportent rien)
+const MAX_LINES = 340          // maximum de lignes comptabilisées
+const DEADLINE_LABEL = '30 septembre inclus'
 const LS_KEY = 'lines_counter_v1'
 
-// Paliers de gain PAR LIGNE, à partir de la 81ᵉ ligne (les 80 premières = objectif, 0€).
+// Paliers de gain PAR LIGNE, à partir de la 141ᵉ ligne.
 const BRACKETS = [
-  { lo: 81,  hi: 99,       rate: 2 },
-  { lo: 100, hi: 119,      rate: 3 },
-  { lo: 120, hi: 139,      rate: 4 },
-  { lo: 140, hi: 159,      rate: 5 },
-  { lo: 160, hi: 179,      rate: 6 },
-  { lo: 180, hi: 199,      rate: 8 },
-  { lo: 200, hi: Infinity, rate: 10 },
+  { lo: 141, hi: 160, rate: 1 },
+  { lo: 161, hi: 180, rate: 2 },
+  { lo: 181, hi: 200, rate: 3 },
+  { lo: 201, hi: 220, rate: 4 },
+  { lo: 221, hi: 240, rate: 5 },
+  { lo: 241, hi: 260, rate: 6 },
+  { lo: 261, hi: 280, rate: 7 },
+  { lo: 281, hi: 300, rate: 8 },
+  { lo: 301, hi: 320, rate: 9 },
+  { lo: 321, hi: MAX_LINES, rate: 10 },   // jusqu'à la 340ᵉ (maximum)
 ]
 // Valeur (€) de la n-ième ligne
 export function lineRate(n) {
-  if (n <= OBJECTIVE) return 0
+  if (n <= OBJECTIVE || n > MAX_LINES) return 0
   for (const b of BRACKETS) if (n >= b.lo && n <= b.hi) return b.rate
   return 0
 }
-// Total € pour un compteur donné (somme des valeurs de chaque ligne)
+// Total € pour un compteur donné (somme des valeurs de chaque ligne, plafonné à MAX_LINES)
 export function totalEuros(count) {
+  const c = Math.min(count, MAX_LINES)
   let t = 0
   for (const b of BRACKETS) {
-    if (count >= b.lo) {
-      const upper = b.hi === Infinity ? count : Math.min(count, b.hi)
-      t += (upper - b.lo + 1) * b.rate
-    }
+    if (c >= b.lo) t += (Math.min(c, b.hi) - b.lo + 1) * b.rate
   }
   return t
-}
-// Prochain palier (seuil, taux) à atteindre — pour la petite info de progression
-function nextMilestone(count) {
-  if (count < OBJECTIVE) return { at: OBJECTIVE, label: `Objectif ${OBJECTIVE} lignes`, rate: 2 }
-  for (const b of BRACKETS) if (count + 1 <= b.hi && count + 1 >= b.lo) {
-    // prochain changement de taux = borne haute + 1
-    if (b.hi === Infinity) return null
-    return { at: b.hi + 1, label: `Palier ${b.hi + 1}`, rate: BRACKETS[BRACKETS.indexOf(b) + 1]?.rate }
-  }
-  return null
 }
 
 const SCHOOL_EMOJIS = ['✏️', '📚', '🍎', '📐', '🖍️', '📔', '🎒', '⭐', '📝', '🧮']
@@ -143,7 +136,7 @@ export default function App() {
 
   const addLine = useCallback(() => {
     // Optimiste : on incrémente tout de suite (fluide), puis on enregistre sur le serveur.
-    setCount(c => { const n = c + 1; countRef.current = n; persistLocal(n, resetKeyRef.current); return n })
+    setCount(c => { const n = Math.min(c + 1, MAX_LINES); countRef.current = n; persistLocal(n, resetKeyRef.current); return n })
     spawnPop()
     setPressed(true); setTimeout(() => setPressed(false), 130)
     if (navigator.vibrate) { try { navigator.vibrate(12) } catch { /* ignore */ } }
@@ -179,6 +172,7 @@ export default function App() {
         <div className="lc-badge">🏫 Back to School</div>
         <h1 className="lc-title">La Rentrée des Lignes</h1>
         <p className="lc-sub">Chacun clique — chaque ligne compte&nbsp;! ✏️</p>
+        <div className="lc-deadline">🗓️ Jusqu'au <b>{DEADLINE_LABEL}</b> · minimum <b>{OBJECTIVE}</b> lignes · maximum <b>{MAX_LINES}</b></div>
       </header>
 
       <main className="lc-main">
@@ -194,7 +188,7 @@ export default function App() {
             </div>
             <div className="lc-progress-txt">
               {reachedObjective
-                ? <>Objectif <b>{OBJECTIVE}</b> atteint&nbsp;! Chaque ligne rapporte maintenant 💰</>
+                ? <>Objectif <b>{OBJECTIVE}</b> atteint&nbsp;! {count >= MAX_LINES ? <>Maximum de <b>{MAX_LINES}</b> lignes atteint 🏁</> : <>Chaque ligne rapporte maintenant 💰</>}</>
                 : <>Objectif&nbsp;: <b>{count}/{OBJECTIVE}</b> lignes</>}
             </div>
           </div>
@@ -210,7 +204,7 @@ export default function App() {
           <div className="lc-rate">
             {reachedObjective
               ? <><span className="lc-rate-num">+{rateNow}€</span><span className="lc-rate-lbl">/ ligne actuelle</span></>
-              : <><span className="lc-rate-num">+{rateNext || 2}€</span><span className="lc-rate-lbl">dès la 81ᵉ</span></>}
+              : <><span className="lc-rate-num">+{rateNext || 2}€</span><span className="lc-rate-lbl">dès la 141ᵉ</span></>}
           </div>
         </section>
 
@@ -221,19 +215,22 @@ export default function App() {
               <span className="lc-pop-emoji">{p.emoji}</span><span className="lc-pop-plus">+1</span>
             </span>
           ))}
-          <button className={`lc-btn ${pressed ? 'lc-btn-pressed' : ''}`} onClick={addLine} aria-label="Ajouter une ligne">
-            <span className="lc-btn-pencil">✏️</span>
-            <span className="lc-btn-txt">Ajouter<br />une ligne</span>
+          <button className={`lc-btn ${pressed ? 'lc-btn-pressed' : ''} ${count >= MAX_LINES ? 'lc-btn-done' : ''}`}
+            onClick={addLine} disabled={count >= MAX_LINES}
+            aria-label="Ajouter une ligne">
+            <span className="lc-btn-pencil">{count >= MAX_LINES ? '🏁' : '✏️'}</span>
+            <span className="lc-btn-txt">{count >= MAX_LINES ? <>Maximum<br />atteint</> : <>Ajouter<br />une ligne</>}</span>
           </button>
         </div>
 
         {/* Barème */}
         <section className="lc-scale">
-          <div className="lc-scale-title">📋 Le barème (par ligne, dès la 81ᵉ)</div>
+          <div className="lc-scale-title">📋 Le barème (par ligne, dès la 141ᵉ)</div>
           <div className="lc-scale-grid">
-            {[['1 → 80', 'objectif'], ['81 → 99', '+2€'], ['100 → 119', '+3€'], ['120 → 139', '+4€'],
-              ['140 → 159', '+5€'], ['160 → 179', '+6€'], ['180 → 199', '+8€'], ['200 et +', '+10€']].map(([r, v], i) => {
-              const active = (count >= 81 && rateLabelActive(count, r))
+            {[['1 → 140', 'objectif'], ['141 → 160', '+1€'], ['161 → 180', '+2€'], ['181 → 200', '+3€'],
+              ['201 → 220', '+4€'], ['221 → 240', '+5€'], ['241 → 260', '+6€'], ['261 → 280', '+7€'],
+              ['281 → 300', '+8€'], ['301 → 320', '+9€'], ['321 → 340', '+10€']].map(([r, v], i) => {
+              const active = (count >= OBJECTIVE + 1 && rateLabelActive(count, r))
               return (
                 <div key={i} className={`lc-scale-row ${active ? 'lc-scale-active' : ''}`}>
                   <span className="lc-scale-range">{r}</span>
@@ -270,8 +267,9 @@ export default function App() {
 
 // Le palier "r" (ex "100 → 119") est-il celui où se trouve le compteur ?
 function rateLabelActive(count, range) {
-  const map = { '1 → 80': [1, 80], '81 → 99': [81, 99], '100 → 119': [100, 119], '120 → 139': [120, 139],
-    '140 → 159': [140, 159], '160 → 179': [160, 179], '180 → 199': [180, 199], '200 et +': [200, Infinity] }
+  const map = { '1 → 140': [1, 140], '141 → 160': [141, 160], '161 → 180': [161, 180], '181 → 200': [181, 200],
+    '201 → 220': [201, 220], '221 → 240': [221, 240], '241 → 260': [241, 260], '261 → 280': [261, 280],
+    '281 → 300': [281, 300], '301 → 320': [301, 320], '321 → 340': [321, 340] }
   const [lo, hi] = map[range] || [0, 0]
   return count >= lo && count <= hi
 }
