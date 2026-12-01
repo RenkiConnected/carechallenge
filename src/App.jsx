@@ -6,17 +6,17 @@ import {
   objectiveOf, boostOf, isUnlocked, unlockAt, isLaunch, rowOf, compute, eur,
 } from './challenge'
 
-const APP_VERSION = 'v55 · Noël 2026 · challenge lignes'
+const APP_VERSION = 'v56 · Noël 2026 · challenge lignes'
 const DOC_ID = 'state'
 const LS_KEY = 'advent_2026_v1'
 const LS_IGNORED = 'advent_2026_ignored' // cases refermées sur CE navigateur uniquement
-const LS_ADMIN = 'advent_2026_admin'      // ce navigateur peut saisir les lignes
+const LS_ADMIN = 'advent_2026_admin_2208'      // ce navigateur peut saisir les lignes
 const LS_AUTO = 'advent_2026_auto'        // dernière case ouverte automatiquement (1re visite du jour)
 const EXTRAS = [
   { k: 'p', ico: '📱', price: 'Tél.', data: 'téléphone', on: inPhone, reveal: PHONE.from },
   { k: 'x', ico: '🎧', price: 'Access.', data: 'accessoire', on: inAcc, reveal: ACC.from },
 ]
-const ADMIN_CODE = 'renki2026'
+const ADMIN_CODE = '2208'
 
 const WEEK = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim']
 const DAY_LONG = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi']
@@ -476,7 +476,7 @@ export default function App() {
         </div>
 
         <Rules />
-        <Leaderboard stats={stats} />
+        <Leaderboard stats={stats} sales={sales} isAdmin={isAdmin} todayNum={todayNum} now={now} onChange={changeLine} />
       </main>
 
       <SalesPanel stats={stats} sales={sales} isAdmin={isAdmin} todayNum={todayNum} now={now} onChange={changeLine} />
@@ -493,8 +493,8 @@ export default function App() {
 
       <footer className="xm-footer">
         {isAdmin
-          ? <button className="xm-reset xm-admin-btn" onClick={leaveAdmin}>🔓 Quitter la saisie</button>
-          : <button className="xm-reset xm-admin-btn" onClick={() => { setAskCode(true); setCodeErr(false) }}>✏️ Saisir les ventes</button>}
+          ? <button className="xm-lock xm-lock-on" onClick={leaveAdmin} title="Verrouiller la saisie" aria-label="Verrouiller la saisie">🔓</button>
+          : <button className="xm-lock" onClick={() => { setAskCode(true); setCodeErr(false) }} title="Saisie des ventes" aria-label="Saisie des ventes">🔒</button>}
         <button className="xm-reset" onClick={() => setConfirmReset(true)}>↺ Tout refermer</button>
         <span className="xm-status">
           {!isConfigured ? '📴 Local' : syncErr ? `⚠️ ${errCode}` : online ? '🟢 Partagé en direct' : '🟡 Connexion…'}
@@ -510,7 +510,7 @@ export default function App() {
             <div className="xm-card-gift">✏️</div>
             <div className="xm-card-day">Saisie des ventes</div>
             <div className="xm-card-txt">Entre le code pour activer la saisie <b>sur ce navigateur uniquement</b>.</div>
-            <input className="xm-code" type="password" autoFocus value={code} onChange={e => { setCode(e.target.value); setCodeErr(false) }} placeholder="Code" aria-label="Code de saisie" />
+            <input className="xm-code" type="password" inputMode="numeric" autoComplete="off" autoFocus value={code} onChange={e => { setCode(e.target.value); setCodeErr(false) }} placeholder="Code de verrouillage" aria-label="Code de saisie" />
             {codeErr && <div className="xm-code-err">Code incorrect</div>}
             <div className="xm-card-actions">
               <button type="button" className="xm-card-btn xm-ghost" onClick={() => setAskCode(false)}>Annuler</button>
@@ -560,20 +560,58 @@ function Rules() {
 }
 
 /* ---------- Classement (visible par tous) ---------- */
-function Leaderboard({ stats }) {
+function Leaderboard({ stats, sales, isAdmin, todayNum, now, onChange }) {
   const medals = ['🥇', '🥈', '🥉']
+  const [day, setDay] = useState(todayNum || 1)
+  useEffect(() => { if (todayNum) setDay(todayNum) }, [todayNum])
+  const extras = EXTRAS.filter(e => e.on(day) && isUnlocked(e.reveal, now))
+  const plans = [...PLANS, ...extras]
+  const rankOf = Object.fromEntries(stats.ranking.map((p, i) => [p.name, i]))
+  // en mode saisie : ordre alphabétique fixe (les lignes ne sautent pas pendant qu'on clique)
+  const list = isAdmin ? TEAM.map(n => stats.per[n]) : stats.ranking
+  const dd = stats.days[day]
   return (
-    <section className="lb">
-      <h2 className="lb-title">🏆 Classement</h2>
+    <section className={`lb ${isAdmin ? 'lb-admin' : ''}`}>
+      <h2 className="lb-title">{isAdmin ? '✏️ Saisie des ventes' : '🏆 Classement'}</h2>
+      {isAdmin && (
+        <div className="lb-day">
+          <button onClick={() => setDay(d => Math.max(1, d - 1))} aria-label="Jour précédent">‹</button>
+          <select value={day} onChange={e => setDay(Number(e.target.value))}>
+            {Array.from({ length: DAYS }, (_, i) => i + 1).map(n => (
+              <option key={n} value={n}>{DAY_LONG[dateOf(n).getDay()]} {n} déc.{n === todayNum ? ' (aujourd’hui)' : ''}</option>
+            ))}
+          </select>
+          <button onClick={() => setDay(d => Math.min(DAYS, d + 1))} aria-label="Jour suivant">›</button>
+          <span className="lb-daysum">{dd.L} / {dd.obj || '—'} lignes{dd.reached ? ' ✅' : ''}</span>
+        </div>
+      )}
       <ol className="lb-list">
-        {stats.ranking.map((p, i) => (
-          <li key={p.name} className={`lb-row ${i < 3 && p.lines > 0 ? 'lb-top' : ''}`}>
-            <span className="lb-rank">{p.lines > 0 && medals[i] ? medals[i] : i + 1}</span>
-            <span className="lb-name">{p.name}</span>
-            <span className="lb-lines">{p.lines} <small>ligne{p.lines > 1 ? 's' : ''}</small></span>
-            <span className="lb-gain">{eur(p.gain)}</span>
-          </li>
-        ))}
+        {list.map(p => {
+          const i = rankOf[p.name]
+          const r = rowOf(sales, day, p.name)
+          return (
+            <li key={p.name} className={`lb-row ${i < 3 && p.lines > 0 ? 'lb-top' : ''}`}>
+              <span className="lb-rank">{p.lines > 0 && medals[i] ? medals[i] : i + 1}</span>
+              <span className="lb-name">{isAdmin && dd.winners.includes(p.name) ? '🏆 ' : ''}{p.name}</span>
+              <span className="lb-lines">{p.lines} <small>ligne{p.lines > 1 ? 's' : ''}</small></span>
+              <span className="lb-gain">{eur(p.gain)}</span>
+              {isAdmin && (
+                <span className="lb-edit">
+                  {plans.map(pl => (
+                    <span key={pl.k} className={`lb-step lb-step-${pl.k}`}>
+                      <small>{pl.ico ? `${pl.ico} ` : ''}{pl.price}</small>
+                      <span>
+                        <button className="lb-btn" onClick={() => onChange(day, p.name, pl.k, -1)} disabled={!r[pl.k]} aria-label={`Retirer ${pl.price} à ${p.name}`}>−</button>
+                        <b>{r[pl.k]}</b>
+                        <button className="lb-btn lb-plus" onClick={() => onChange(day, p.name, pl.k, 1)} aria-label={`Ajouter ${pl.price} à ${p.name}`}>+</button>
+                      </span>
+                    </span>
+                  ))}
+                </span>
+              )}
+            </li>
+          )
+        })}
       </ol>
       {stats.scale < 1 && <div className="lb-note">Gains ajustés au prorata pour rester dans l’enveloppe de {ENVELOPE} €.</div>}
     </section>

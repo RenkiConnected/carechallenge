@@ -1059,3 +1059,28 @@ button{ font-family:inherit; }
 .sm-pos-a{ left:17%; } .sm-pos-b{ left:39%; } .sm-pos-w{ left:57%; } .sm-pos-build{ left:73%; } .mini-sm{ left:89%; }
 .sb-path-1, .sb-path-2{ left:27%; width:14%; }
 .sb-splash-b{ left:41%; } .sb-splash-a{ left:27%; }
+/* v56 : saisie directement sur chaque vendeur, cadenas discret pour le gérant (code 2208) */
+.xm-lock{ width:38px; height:38px; border-radius:50%; border:1px solid rgba(255,255,255,.18); background:rgba(255,255,255,.06);
+  font-size:1rem; cursor:pointer; opacity:.55; transition:opacity .2s; }
+.xm-lock:hover{ opacity:1; } .xm-lock-on{ opacity:1; background:rgba(47,191,113,.25); border-color:#2fbf71; }
+@media (max-width:1099px){ .sp.sp-admin{ display:none; } }
+.lb-day{ display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin:0 0 10px; }
+.lb-day select{ flex:1; min-width:170px; padding:8px; border-radius:10px; border:1px solid rgba(120,170,255,.35); background:#0e2148; color:#fff; font-family:inherit; text-transform:capitalize; }
+.lb-day button{ width:36px; height:36px; border-radius:10px; border:1px solid rgba(120,170,255,.35); background:#0e2148; color:#fff; font-size:1.1rem; cursor:pointer; }
+.lb-daysum{ width:100%; font-size:.8rem; color:#a9c2e6; text-align:center; }
+.lb-admin .lb-row{ grid-template-columns:30px 1fr auto 74px; row-gap:6px; padding:9px 8px; }
+.lb-edit{ grid-column:1 / -1; display:flex; gap:6px; flex-wrap:wrap; }
+.lb-step{ flex:1; min-width:86px; display:flex; flex-direction:column; align-items:center; gap:3px; padding:5px 4px; border-radius:10px;
+  background:rgba(255,255,255,.05); border:1px solid rgba(255,255,255,.1); }
+.lb-step small{ font-size:.66rem; color:#a9c2e6; white-space:nowrap; }
+.lb-step > span{ display:flex; align-items:center; gap:8px; }
+.lb-step b{ min-width:18px; text-align:center; font-size:1.05rem; color:#fff; }
+.lb-btn{ width:30px; height:30px; border-radius:9px; border:1px solid rgba(255,255,255,.2); background:rgba(255,255,255,.08); color:#fff;
+  font-size:1.1rem; line-height:1; cursor:pointer; padding:0; touch-action:manipulation; }
+.lb-btn:disabled{ opacity:.3; cursor:default; }
+.lb-plus{ background:linear-gradient(135deg,#2fbf71,#1f8a55); border-color:transparent; }
+.lb-step-c .lb-plus{ background:linear-gradient(135deg,#4fb3ff,#7c4dff); }
+.lb-step-p .lb-plus{ background:linear-gradient(135deg,#ff7ab6,#e0569b); }
+.lb-step-x .lb-plus{ background:linear-gradient(135deg,#ffd24a,#d99c10); }
+.lb-btn:active{ transform:scale(.9); }
+.lb-admin{ position:relative; z-index:7; }
