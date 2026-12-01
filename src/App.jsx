@@ -6,7 +6,7 @@ import {
   objectiveOf, boostOf, isUnlocked, unlockAt, isLaunch, rowOf, compute, eur,
 } from './challenge'
 
-const APP_VERSION = 'v53 · Noël 2026 · challenge lignes'
+const APP_VERSION = 'v54 · Noël 2026 · challenge lignes'
 const DOC_ID = 'state'
 const LS_KEY = 'advent_2026_v1'
 const LS_IGNORED = 'advent_2026_ignored' // cases refermées sur CE navigateur uniquement
@@ -75,6 +75,18 @@ export default function App() {
   const [sales, setSales] = useState({})
   const [notifs, setNotifs] = useState([])
   const [isAdmin, setIsAdmin] = useState(() => { try { return localStorage.getItem(LS_ADMIN) === '1' } catch { return false } })
+  const [askCode, setAskCode] = useState(false)
+  const [code, setCode] = useState('')
+  const [codeErr, setCodeErr] = useState(false)
+  const submitCode = e => {
+    e?.preventDefault?.()
+    if (code.trim().toLowerCase() === ADMIN_CODE) {
+      try { localStorage.setItem(LS_ADMIN, '1') } catch { /* ignore */ }
+      setIsAdmin(true); setAskCode(false); setCode(''); setCodeErr(false)
+      setTimeout(() => document.querySelector('.sp')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150)
+    } else setCodeErr(true)
+  }
+  const leaveAdmin = () => { try { localStorage.removeItem(LS_ADMIN) } catch { /* ignore */ } setIsAdmin(false) }
   const names = useMemo(() => shuffle(TEAM), [])
 
   // Horloge : déverrouille les cases à 9h00 et fait tourner le compte à rebours
@@ -480,6 +492,9 @@ export default function App() {
       </div>
 
       <footer className="xm-footer">
+        {isAdmin
+          ? <button className="xm-reset xm-admin-btn" onClick={leaveAdmin}>🔓 Quitter la saisie</button>
+          : <button className="xm-reset xm-admin-btn" onClick={() => { setAskCode(true); setCodeErr(false) }}>✏️ Saisir les ventes</button>}
         <button className="xm-reset" onClick={() => setConfirmReset(true)}>↺ Tout refermer</button>
         <span className="xm-status">
           {!isConfigured ? '📴 Local' : syncErr ? `⚠️ ${errCode}` : online ? '🟢 Partagé en direct' : '🟡 Connexion…'}
@@ -488,6 +503,22 @@ export default function App() {
       </footer>
 
       {unbox && <Unbox key={unbox.k} data={unbox} stats={stats} onClose={() => setUnbox(null)} />}
+
+      {askCode && (
+        <div className="xm-modal" onClick={() => setAskCode(false)}>
+          <form className="xm-card" onClick={e => e.stopPropagation()} onSubmit={submitCode}>
+            <div className="xm-card-gift">✏️</div>
+            <div className="xm-card-day">Saisie des ventes</div>
+            <div className="xm-card-txt">Entre le code pour activer la saisie <b>sur ce navigateur uniquement</b>.</div>
+            <input className="xm-code" type="password" autoFocus value={code} onChange={e => { setCode(e.target.value); setCodeErr(false) }} placeholder="Code" aria-label="Code de saisie" />
+            {codeErr && <div className="xm-code-err">Code incorrect</div>}
+            <div className="xm-card-actions">
+              <button type="button" className="xm-card-btn xm-ghost" onClick={() => setAskCode(false)}>Annuler</button>
+              <button type="submit" className="xm-card-btn">Valider</button>
+            </div>
+          </form>
+        </div>
+      )}
 
       {confirmReset && (
         <div className="xm-modal" onClick={() => setConfirmReset(false)}>

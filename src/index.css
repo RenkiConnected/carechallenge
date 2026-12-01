@@ -850,3 +850,20 @@ button{ font-family:inherit; }
 .hud-tier .hud-big small{ font-size:.95rem; color:#9fe0ff; }
 .sp-plan-p .sp-plus{ background:linear-gradient(135deg,#ff7ab6,#e0569b); }
 .sp-plan-x .sp-plus{ background:linear-gradient(135deg,#ffd24a,#d99c10); }
+/* v54 : saisie accessible partout (bouton + code), panneau visible sur tous les écrans en mode saisie */
+.xm-admin-btn{ background:linear-gradient(135deg,#2fbf71,#1f8a55) !important; border-color:transparent !important; color:#fff !important; }
+.xm-code{ width:100%; box-sizing:border-box; margin:12px 0 4px; padding:12px 14px; border-radius:12px; border:2px solid rgba(120,170,255,.45);
+  background:#0e2148; color:#fff; font-size:1.1rem; font-family:inherit; text-align:center; letter-spacing:2px; }
+.xm-code:focus{ outline:none; border-color:var(--gold); }
+.xm-code-err{ color:#ff8a9a; font-size:.85rem; margin-bottom:4px; }
+@media (max-width:1099px){
+  .sp.sp-admin{ display:flex; flex-direction:column; position:relative; z-index:7; width:100%; max-width:620px; margin:6px auto 18px;
+    border-radius:18px; border:1px solid rgba(120,170,255,.3); background:linear-gradient(180deg,rgba(9,20,44,.97),rgba(5,12,28,.98));
+    box-shadow:0 12px 30px rgba(0,0,0,.45); color:#dcecff; overflow:hidden; }
+  .sp.sp-admin .sp-list{ overflow:visible; }
+}
+@media (max-width:420px){
+  .sp-cols, .sp-row{ gap:2px; }
+  .sp-cell{ gap:2px; } .sp-btn{ width:26px; height:26px; font-size:1rem; }
+  .sp-name{ font-size:.82rem; }
+}
