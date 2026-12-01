@@ -6,7 +6,7 @@ import {
   objectiveOf, boostOf, isUnlocked, unlockAt, isLaunch, rowOf, compute, eur,
 } from './challenge'
 
-const APP_VERSION = 'v54 · Noël 2026 · challenge lignes'
+const APP_VERSION = 'v55 · Noël 2026 · challenge lignes'
 const DOC_ID = 'state'
 const LS_KEY = 'advent_2026_v1'
 const LS_IGNORED = 'advent_2026_ignored' // cases refermées sur CE navigateur uniquement
@@ -251,7 +251,7 @@ export default function App() {
     }
     const r = e?.currentTarget?.getBoundingClientRect?.()
     const fx = r ? r.left + r.width / 2 - window.innerWidth / 2 : 0
-    const fy = r ? r.top + r.height / 2 - window.innerHeight * 0.46 : 0
+    const fy = r ? r.top + r.height / 2 - window.innerHeight * 0.40 : 0
     const already = openedRef.current.includes(n)
     if (!already) {
       const next = [...openedRef.current, n]
@@ -462,13 +462,13 @@ export default function App() {
         {/* ---------- SCÈNE DES BONSHOMMES DE NEIGE ---------- */}
         <div className="sm-ground" aria-hidden="true">
           <div className="sm-snowbank" />
-          <Snowman name={names[5]} kind="duelA" c={5} className="sm-pos-a" />
-          <Snowman name={names[6]} kind="duelB" c={0} className="sm-pos-b" />
+          <Snowman name={names[5]} kind="duelA" c={5} className="sm-pos-a" phone />
+          <Snowman name={names[6]} kind="duelB" c={0} className="sm-pos-b" phone />
           <span className="sb-path sb-path-1"><span className="sb-x"><i className="snowball" /></span></span>
           <span className="sb-path sb-path-2"><span className="sb-x"><i className="snowball" /></span></span>
           <span className="sb-splash sb-splash-b" /><span className="sb-splash sb-splash-a" />
           <Snowman name={names[7]} kind="wave" c={1} className="sm-pos-w" phone />
-          <Snowman name={names[8]} kind="build" c={2} className="sm-pos-build" />
+          <Snowman name={names[8]} kind="build" c={2} className="sm-pos-build" phone />
           <div className="mini-sm">
             <span className="mini-b1" /><span className="mini-b2" /><span className="mini-b3"><i /></span>
             <span className="mini-poof" />
@@ -759,8 +759,8 @@ function Snowman({ name, kind, c = 0, className = '', style, phone }) {
     <div className={`sm sm-${kind} ${className}`} style={{ '--hat': col.hat, '--scarf': col.scarf, ...style }}>
       <div className="sm-fig">
         <span className="sm-shadow" />
-        <span className="sm-arm sm-arm-l">{phone && <i className="sm-phone" />}</span>
-        <span className="sm-arm sm-arm-r" />
+        <span className="sm-arm sm-arm-l">{phone && kind !== 'duelB' && <i className="sm-phone"><b /></i>}</span>
+        <span className="sm-arm sm-arm-r">{phone && kind === 'duelB' && <i className="sm-phone"><b /></i>}</span>
         <span className="sm-bottom"><span className="sm-name">{name}</span></span>
         <span className="sm-mid"><i /><i /></span>
         <span className="sm-scarf" />
