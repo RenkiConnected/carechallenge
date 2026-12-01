@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, useCallback, useMemo } from 'react'
+import { createPortal } from 'react-dom'
 import { db, isConfigured, doc, setDoc, onSnapshot } from './firebase'
 import {
   YEAR, MONTH, DAYS, ENVELOPE, GOAL, TEAM, PLANS, TIERS, LAUNCH_END, CLOSED_DAY, ENV_TOP, ENV_TEAM,
@@ -6,7 +7,7 @@ import {
   objectiveOf, boostOf, isUnlocked, unlockAt, isLaunch, rowOf, compute, eur,
 } from './challenge'
 
-const APP_VERSION = 'v56 · Noël 2026 · challenge lignes'
+const APP_VERSION = 'v57 · Noël 2026 · challenge lignes'
 const DOC_ID = 'state'
 const LS_KEY = 'advent_2026_v1'
 const LS_IGNORED = 'advent_2026_ignored' // cases refermées sur CE navigateur uniquement
@@ -83,7 +84,6 @@ export default function App() {
     if (code.trim().toLowerCase() === ADMIN_CODE) {
       try { localStorage.setItem(LS_ADMIN, '1') } catch { /* ignore */ }
       setIsAdmin(true); setAskCode(false); setCode(''); setCodeErr(false)
-      setTimeout(() => document.querySelector('.sp')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150)
     } else setCodeErr(true)
   }
   const leaveAdmin = () => { try { localStorage.removeItem(LS_ADMIN) } catch { /* ignore */ } setIsAdmin(false) }
@@ -202,8 +202,11 @@ export default function App() {
   // ---------- Saisie des lignes (navigateur admin uniquement) ----------
   const salesRef = useRef(sales)
   useEffect(() => { salesRef.current = sales }, [sales])
+  const todayRef = useRef(0)
   const changeLine = useCallback((day, name, k, delta) => {
-    if (!isAdmin) return
+    // aujourd'hui : tout le monde · jours passés : uniquement avec le code 2208
+    const t = todayRef.current
+    if (!(day === t || (isAdmin && day >= 1 && day < (t || DAYS + 1)))) return
     const cur = rowOf(salesRef.current, day, name)
     const nextRow = { ...cur, [k]: Math.max(0, cur[k] + delta) }
     if (nextRow[k] === cur[k]) return
@@ -294,6 +297,7 @@ export default function App() {
 
   const today = new Date(now)
   const todayNum = today.getFullYear() === YEAR && today.getMonth() === MONTH ? today.getDate() : 0
+  todayRef.current = todayNum
   const stats = useMemo(() => compute(sales), [sales])
   const nextLocked = Array.from({ length: DAYS }, (_, i) => i + 1).find(n => !isUnlocked(n, now))
   const bars = Math.min(5, Math.floor((stats.total / GOAL) * 5 + (stats.total > 0 ? 1 : 0)))
@@ -476,7 +480,7 @@ export default function App() {
         </div>
 
         <Rules />
-        <Leaderboard stats={stats} sales={sales} isAdmin={isAdmin} todayNum={todayNum} now={now} onChange={changeLine} />
+        <Leaderboard stats={stats} sales={sales} isAdmin={isAdmin} todayNum={todayNum} now={now} onChange={changeLine} onAskCode={() => { setAskCode(true); setCodeErr(false) }} />
       </main>
 
       <SalesPanel stats={stats} sales={sales} isAdmin={isAdmin} todayNum={todayNum} now={now} onChange={changeLine} />
@@ -493,13 +497,13 @@ export default function App() {
 
       <footer className="xm-footer">
         {isAdmin
-          ? <button className="xm-lock xm-lock-on" onClick={leaveAdmin} title="Verrouiller la saisie" aria-label="Verrouiller la saisie">🔓</button>
-          : <button className="xm-lock" onClick={() => { setAskCode(true); setCodeErr(false) }} title="Saisie des ventes" aria-label="Saisie des ventes">🔒</button>}
+          ? <button className="xm-lock xm-lock-on" onClick={leaveAdmin} title="Verrouiller les jours passés" aria-label="Verrouiller les jours passés">🔓</button>
+          : <button className="xm-lock" onClick={() => { setAskCode(true); setCodeErr(false) }} title="Corriger un jour passé" aria-label="Corriger un jour passé">🔒</button>}
         <button className="xm-reset" onClick={() => setConfirmReset(true)}>↺ Tout refermer</button>
         <span className="xm-status">
           {!isConfigured ? '📴 Local' : syncErr ? `⚠️ ${errCode}` : online ? '🟢 Partagé en direct' : '🟡 Connexion…'}
         </span>
-        <span className="xm-version">{APP_VERSION}{isAdmin ? ' · ✏️ saisie' : ''}</span>
+        <span className="xm-version">{APP_VERSION}{isAdmin ? ' · 🔓 jours passés' : ''}</span>
       </footer>
 
       {unbox && <Unbox key={unbox.k} data={unbox} stats={stats} onClose={() => setUnbox(null)} />}
@@ -507,9 +511,9 @@ export default function App() {
       {askCode && (
         <div className="xm-modal" onClick={() => setAskCode(false)}>
           <form className="xm-card" onClick={e => e.stopPropagation()} onSubmit={submitCode}>
-            <div className="xm-card-gift">✏️</div>
-            <div className="xm-card-day">Saisie des ventes</div>
-            <div className="xm-card-txt">Entre le code pour activer la saisie <b>sur ce navigateur uniquement</b>.</div>
+            <div className="xm-card-gift">🔒</div>
+            <div className="xm-card-day">Corriger un jour passé</div>
+            <div className="xm-card-txt">Les lignes du jour se saisissent librement. Pour modifier <b>un jour déjà passé</b>, entre le code (valable sur ce navigateur).</div>
             <input className="xm-code" type="password" inputMode="numeric" autoComplete="off" autoFocus value={code} onChange={e => { setCode(e.target.value); setCodeErr(false) }} placeholder="Code de verrouillage" aria-label="Code de saisie" />
             {codeErr && <div className="xm-code-err">Code incorrect</div>}
             <div className="xm-card-actions">
@@ -559,62 +563,144 @@ function Rules() {
   )
 }
 
-/* ---------- Classement (visible par tous) ---------- */
-function Leaderboard({ stats, sales, isAdmin, todayNum, now, onChange }) {
+/* ---------- Classement (visible par tous) + saisie ludique ---------- */
+function Leaderboard({ stats, sales, isAdmin, todayNum, now, onChange, onAskCode }) {
   const medals = ['🥇', '🥈', '🥉']
-  const [day, setDay] = useState(todayNum || 1)
-  useEffect(() => { if (todayNum) setDay(todayNum) }, [todayNum])
-  const extras = EXTRAS.filter(e => e.on(day) && isUnlocked(e.reveal, now))
-  const plans = [...PLANS, ...extras]
+  const [who, setWho] = useState(null)
+  const canSell = todayNum > 0 || isAdmin
   const rankOf = Object.fromEntries(stats.ranking.map((p, i) => [p.name, i]))
-  // en mode saisie : ordre alphabétique fixe (les lignes ne sautent pas pendant qu'on clique)
-  const list = isAdmin ? TEAM.map(n => stats.per[n]) : stats.ranking
-  const dd = stats.days[day]
+  const td = todayNum ? stats.days[todayNum] : null
   return (
-    <section className={`lb ${isAdmin ? 'lb-admin' : ''}`}>
-      <h2 className="lb-title">{isAdmin ? '✏️ Saisie des ventes' : '🏆 Classement'}</h2>
-      {isAdmin && (
-        <div className="lb-day">
-          <button onClick={() => setDay(d => Math.max(1, d - 1))} aria-label="Jour précédent">‹</button>
-          <select value={day} onChange={e => setDay(Number(e.target.value))}>
-            {Array.from({ length: DAYS }, (_, i) => i + 1).map(n => (
-              <option key={n} value={n}>{DAY_LONG[dateOf(n).getDay()]} {n} déc.{n === todayNum ? ' (aujourd’hui)' : ''}</option>
-            ))}
-          </select>
-          <button onClick={() => setDay(d => Math.min(DAYS, d + 1))} aria-label="Jour suivant">›</button>
-          <span className="lb-daysum">{dd.L} / {dd.obj || '—'} lignes{dd.reached ? ' ✅' : ''}</span>
-        </div>
-      )}
+    <section className="lb">
+      <h2 className="lb-title">🏆 Classement</h2>
+      {canSell && <div className="lb-hint">👆 Touche ton prénom pour ajouter tes lignes du jour</div>}
       <ol className="lb-list">
-        {list.map(p => {
-          const i = rankOf[p.name]
-          const r = rowOf(sales, day, p.name)
+        {stats.ranking.map((p, i) => {
+          const tr = todayNum ? rowOf(sales, todayNum, p.name) : { a: 0, b: 0, c: 0 }
+          const tl = tr.a + tr.b + tr.c
           return (
-            <li key={p.name} className={`lb-row ${i < 3 && p.lines > 0 ? 'lb-top' : ''}`}>
+            <li key={p.name} className={`lb-row ${i < 3 && p.lines > 0 ? 'lb-top' : ''} ${canSell ? 'lb-tap' : ''}`}
+              onClick={canSell ? () => setWho(p.name) : undefined} role={canSell ? 'button' : undefined} tabIndex={canSell ? 0 : undefined}
+              onKeyDown={canSell ? e => { if (e.key === 'Enter') setWho(p.name) } : undefined}>
               <span className="lb-rank">{p.lines > 0 && medals[i] ? medals[i] : i + 1}</span>
-              <span className="lb-name">{isAdmin && dd.winners.includes(p.name) ? '🏆 ' : ''}{p.name}</span>
+              <span className="lb-name">{td && td.winners.includes(p.name) ? '🏆 ' : ''}{p.name}{tl > 0 && <em className="lb-today">+{tl} auj.</em>}</span>
               <span className="lb-lines">{p.lines} <small>ligne{p.lines > 1 ? 's' : ''}</small></span>
               <span className="lb-gain">{eur(p.gain)}</span>
-              {isAdmin && (
-                <span className="lb-edit">
-                  {plans.map(pl => (
-                    <span key={pl.k} className={`lb-step lb-step-${pl.k}`}>
-                      <small>{pl.ico ? `${pl.ico} ` : ''}{pl.price}</small>
-                      <span>
-                        <button className="lb-btn" onClick={() => onChange(day, p.name, pl.k, -1)} disabled={!r[pl.k]} aria-label={`Retirer ${pl.price} à ${p.name}`}>−</button>
-                        <b>{r[pl.k]}</b>
-                        <button className="lb-btn lb-plus" onClick={() => onChange(day, p.name, pl.k, 1)} aria-label={`Ajouter ${pl.price} à ${p.name}`}>+</button>
-                      </span>
-                    </span>
-                  ))}
-                </span>
-              )}
+              {canSell && <span className="lb-add" aria-hidden="true">＋</span>}
             </li>
           )
         })}
       </ol>
       {stats.scale < 1 && <div className="lb-note">Gains ajustés au prorata pour rester dans l’enveloppe de {ENVELOPE} €.</div>}
+      {who && createPortal(<SellSheet key={who} name={who} stats={stats} sales={sales} isAdmin={isAdmin} todayNum={todayNum} now={now} rank={rankOf[who]}
+        onChange={onChange} onClose={() => setWho(null)} onAskCode={onAskCode} />, document.body)}
     </section>
+  )
+}
+
+/* ---------- Fiche de saisie d'un vendeur (cartes SIM à toucher) ---------- */
+const CONFETTI = ['🎉', '✨', '⭐', '❄️', '📶', '🎁', '💚']
+function SellSheet({ name, stats, sales, isAdmin, todayNum, now, rank, onChange, onClose, onAskCode }) {
+  const maxDay = todayNum || DAYS
+  const [day, setDay] = useState(todayNum || DAYS)
+  const [pops, setPops] = useState([])
+  const [bump, setBump] = useState('')
+  useEffect(() => {
+    const k = e => { if (e.key === 'Escape') onClose() }
+    window.addEventListener('keydown', k)
+    document.body.classList.add('xm-noscroll')
+    return () => { window.removeEventListener('keydown', k); document.body.classList.remove('xm-noscroll') }
+  }, [onClose])
+  const editable = day === todayNum || (isAdmin && day < maxDay + (todayNum ? 0 : 1))
+  const r = rowOf(sales, day, name)
+  const dd = stats.days[day]
+  const me = stats.per[name]
+  const mine = r.a + r.b + r.c
+  const extras = EXTRAS.filter(e => e.on(day) && isUnlocked(e.reveal, now))
+  const t = tierAt(stats.total + 1)
+  const launch = isLaunch(day)
+  const valueOf = k => k === 'c' ? t.c * (launch ? 2 : 1) : k === 'p' ? PHONE.v : k === 'x' ? ACC.v : t.ab
+  const pct = dd.obj ? Math.min(100, Math.round(dd.L / dd.obj * 100)) : 0
+  const left = Math.max(0, (dd.obj || 0) - dd.L)
+  const add = (pl, e) => {
+    if (!editable) return
+    onChange(day, name, pl.k, 1)
+    try { navigator.vibrate?.(18) } catch { /* ignore */ }
+    const id = rid()
+    const box = e.currentTarget.getBoundingClientRect()
+    const x = (e.clientX || box.left + box.width / 2) - box.left
+    const conf = Array.from({ length: 7 }, (_, i) => ({ e: CONFETTI[(i + Math.floor(Math.random() * 7)) % 7], dx: Math.round((Math.random() - .5) * 140), dy: -60 - Math.round(Math.random() * 70), r: Math.round((Math.random() - .5) * 360) }))
+    setPops(ps => [...ps, { id, k: pl.k, x, txt: `+${eur(valueOf(pl.k)).replace(',00', '')}`, conf }])
+    setBump(pl.k); setTimeout(() => setBump(''), 260)
+    setTimeout(() => setPops(ps => ps.filter(p => p.id !== id)), 1100)
+  }
+  return (
+    <div className="ss-wrap" onClick={onClose}>
+      <div className="ss" onClick={e => e.stopPropagation()} role="dialog" aria-label={`Lignes de ${name}`}>
+        <div className="ss-grab" />
+        <div className="ss-head">
+          <div className="ss-avatar"><span>⛄</span><i>📱</i></div>
+          <div className="ss-who">
+            <b>{name}</b>
+            <small>{rank != null ? `${rank + 1}${rank ? 'ᵉ' : 'ᵉʳ'} du classement · ` : ''}{me.lines} ligne{me.lines > 1 ? 's' : ''} ce mois · {eur(me.gain)}</small>
+          </div>
+          <button className="ss-x" onClick={onClose} aria-label="Fermer">✕</button>
+        </div>
+
+        <div className="ss-day">
+          {isAdmin ? (
+            <>
+              <button onClick={() => setDay(d => Math.max(1, d - 1))} aria-label="Jour précédent">‹</button>
+              <select value={day} onChange={e => setDay(Number(e.target.value))}>
+                {Array.from({ length: maxDay }, (_, i) => i + 1).map(n => (
+                  <option key={n} value={n}>{DAY_LONG[dateOf(n).getDay()]} {n} déc.{n === todayNum ? ' (aujourd’hui)' : ''}</option>
+                ))}
+              </select>
+              <button onClick={() => setDay(d => Math.min(maxDay, d + 1))} aria-label="Jour suivant">›</button>
+            </>
+          ) : (
+            <span className="ss-today">📅 {todayNum ? <>Aujourd’hui · {DAY_LONG[dateOf(todayNum).getDay()]} {todayNum} déc.</> : 'Hors période'}</span>
+          )}
+        </div>
+
+        <div className="ss-goal">
+          <div className="ss-goal-top">
+            <span>📶 Équipe aujourd’hui</span>
+            <b>{dd.L} / {dd.obj || '—'}</b>
+          </div>
+          <div className="ss-bar"><i style={{ width: `${pct}%` }} /></div>
+          <small>{dd.obj ? (left ? `Plus que ${left} ligne${left > 1 ? 's' : ''} pour l’objectif du jour 💪` : 'Objectif du jour atteint ✅') : 'Boutique fermée'}{dd.winners.includes(name) ? ' · 🏆 meilleur vendeur du jour' : ''}</small>
+        </div>
+
+        <div className={`ss-sims ${extras.length ? 'ss-sims-x' : ''}`}>
+          {[...PLANS, ...extras].map(pl => (
+            <div key={pl.k} className={`ss-sim ss-sim-${pl.k} ${bump === pl.k ? 'ss-bump' : ''} ${!editable ? 'ss-off' : ''}`}>
+              <button className="ss-sim-hit" onClick={e => add(pl, e)} disabled={!editable} aria-label={`Ajouter ${pl.price} ${pl.data}`}>
+                <span className="ss-chip" />
+                <span className="ss-price">{pl.ico ? `${pl.ico} ` : ''}{pl.price}</span>
+                <span className="ss-data">{pl.data}</span>
+                <span className="ss-val">+{eur(valueOf(pl.k)).replace(',00', '')}{pl.k === 'c' && launch ? ' (doublé)' : ''}</span>
+                <span className="ss-tap">＋ ajouter</span>
+              </button>
+              <span className={`ss-count ${r[pl.k] ? 'on' : ''}`}>{r[pl.k]}</span>
+              {editable && r[pl.k] > 0 && <button className="ss-minus" onClick={() => onChange(day, name, pl.k, -1)} aria-label={`Retirer ${pl.price}`}>−</button>}
+              {pops.filter(p => p.k === pl.k).map(p => (
+                <span key={p.id} className="ss-pop" style={{ left: p.x }}>
+                  <b>{p.txt}</b>
+                  {p.conf.map((c, j) => <i key={j} style={{ '--dx': `${c.dx}px`, '--dy': `${c.dy}px`, '--r': `${c.r}deg` }}>{c.e}</i>)}
+                </span>
+              ))}
+            </div>
+          ))}
+        </div>
+
+        <div className="ss-foot">
+          <span className="ss-mine">{mine > 0 ? <>🔥 <b>{mine}</b> ligne{mine > 1 ? 's' : ''} {day === todayNum ? 'aujourd’hui' : `le ${day} déc.`}</> : day === todayNum ? 'Pas encore de ligne aujourd’hui… à toi de jouer 🚀' : `Aucune ligne le ${day} déc.`}</span>
+          <button className="ss-done" onClick={onClose}>C’est noté ✓</button>
+        </div>
+        {!isAdmin && <button className="ss-past" onClick={() => { onClose(); onAskCode() }}>🔒 Corriger un jour passé</button>}
+      </div>
+    </div>
   )
 }
 
@@ -628,10 +714,11 @@ function SalesPanel({ stats, sales, isAdmin, todayNum, now, onChange }) {
   // téléphones / accessoires : colonnes visibles seulement une fois la surprise dévoilée, sur les jours concernés
   const extras = EXTRAS.filter(e => e.on(day) && isUnlocked(e.reveal, now))
   const cols = `1fr repeat(${3 + extras.length},${extras.length ? 60 : 72}px) 62px`
+  const editable = (todayNum > 0 && day === todayNum) || (isAdmin && day <= (todayNum || DAYS))
   return (
-    <aside className={`sp ${isAdmin ? 'sp-admin' : ''}`}>
+    <aside className="sp">
       <div className="sp-head">
-        <div className="sp-title">{isAdmin ? '✏️ Saisie des ventes' : '📊 Ventes par vendeur'}</div>
+        <div className="sp-title">{editable ? '✏️ Saisie des ventes' : '📊 Ventes par vendeur'}</div>
         <div className="sp-day">
           <button onClick={() => setDay(d => Math.max(1, d - 1))} aria-label="Jour précédent">‹</button>
           <select value={day} onChange={e => setDay(Number(e.target.value))}>
@@ -662,9 +749,9 @@ function SalesPanel({ stats, sales, isAdmin, todayNum, now, onChange }) {
               <span className="sp-name">{dd.winners.includes(name) ? '🏆 ' : ''}{name}</span>
               {[...PLANS, ...extras].map(pl => (
                 <span key={pl.k} className={`sp-cell sp-plan-${pl.k}`}>
-                  {isAdmin && <button className="sp-btn" onClick={() => onChange(day, name, pl.k, -1)} disabled={!r[pl.k]} aria-label={`Retirer une ligne ${pl.price} à ${name}`}>−</button>}
+                  {editable && <button className="sp-btn" onClick={() => onChange(day, name, pl.k, -1)} disabled={!r[pl.k]} aria-label={`Retirer une ligne ${pl.price} à ${name}`}>−</button>}
                   <b>{r[pl.k]}</b>
-                  {isAdmin && <button className="sp-btn sp-plus" onClick={() => onChange(day, name, pl.k, 1)} aria-label={`Ajouter une ligne ${pl.price} à ${name}`}>+</button>}
+                  {editable && <button className="sp-btn sp-plus" onClick={() => onChange(day, name, pl.k, 1)} aria-label={`Ajouter une ligne ${pl.price} à ${name}`}>+</button>}
                 </span>
               ))}
               <span className="sp-month"><b>{p.lines}</b><small>{eur(p.gain)}</small></span>
