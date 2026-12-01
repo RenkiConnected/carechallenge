@@ -9,16 +9,21 @@
   --cream:#fff6e6;
 }
 *{ box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
-html,body,#root{ height:100%; margin:0; }
-html{ background:#040d20; }
+html,body,#root{ min-height:100%; margin:0; }
+html{ background:#040d20; width:100%; overflow-x:hidden; -webkit-text-size-adjust:100%; text-size-adjust:100%; }
+#root{ width:100%; overflow-x:hidden; overflow-x:clip; }
 body{
   font-family:'Fredoka',system-ui,sans-serif; color:var(--cream);
   background:linear-gradient(180deg,var(--night1) 0%, var(--night2) 45%, var(--night3) 100%);
-  background-attachment:fixed; overflow-x:hidden;
+  background-attachment:fixed; overflow-x:hidden; position:relative; width:100%; max-width:100%;
 }
+@media (hover:none) and (pointer:coarse){ body{ background-attachment:scroll; } }
 button{ font-family:inherit; }
 .xm{ position:relative; min-height:100dvh; display:flex; flex-direction:column; align-items:center;
-  padding:0 10px calc(env(safe-area-inset-bottom) + 18px); overflow-x:hidden; }
+  width:100%; max-width:100vw; box-sizing:border-box;
+  padding:0 calc(env(safe-area-inset-right) + 10px) calc(env(safe-area-inset-bottom) + 18px) calc(env(safe-area-inset-left) + 10px);
+  overflow-x:hidden; overflow-x:clip; }
+.sm-ground{ overflow-x:clip; }
 
 /* ================= DÉCOR ================= */
 .xm-sky{ position:fixed; inset:0; pointer-events:none; overflow:hidden; z-index:0; }
