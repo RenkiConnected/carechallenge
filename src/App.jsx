@@ -2,14 +2,20 @@ import { useEffect, useRef, useState, useCallback, useMemo } from 'react'
 import { db, isConfigured, doc, setDoc, onSnapshot } from './firebase'
 import {
   YEAR, MONTH, DAYS, ENVELOPE, GOAL, TEAM, PLANS, TIERS, LAUNCH_END, CLOSED_DAY, ENV_TOP, ENV_TEAM,
+  TOP_DAY, PHONE, ACC, inPhone, inAcc, tierAt,
   objectiveOf, boostOf, isUnlocked, unlockAt, isLaunch, rowOf, compute, eur,
 } from './challenge'
 
-const APP_VERSION = 'v52 · Noël 2026 · challenge lignes'
+const APP_VERSION = 'v53 · Noël 2026 · challenge lignes'
 const DOC_ID = 'state'
 const LS_KEY = 'advent_2026_v1'
 const LS_IGNORED = 'advent_2026_ignored' // cases refermées sur CE navigateur uniquement
 const LS_ADMIN = 'advent_2026_admin'      // ce navigateur peut saisir les lignes
+const LS_AUTO = 'advent_2026_auto'        // dernière case ouverte automatiquement (1re visite du jour)
+const EXTRAS = [
+  { k: 'p', ico: '📱', price: 'Tél.', data: 'téléphone', on: inPhone, reveal: PHONE.from },
+  { k: 'x', ico: '🎧', price: 'Access.', data: 'accessoire', on: inAcc, reveal: ACC.from },
+]
 const ADMIN_CODE = 'renki2026'
 
 const WEEK = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim']
@@ -139,7 +145,7 @@ export default function App() {
     for (let d = 1; d <= DAYS; d++) {
       for (const name of TEAM) {
         const a = rowOf(prev, d, name), b = rowOf(next, d, name)
-        for (const p of PLANS) {
+        for (const p of [...PLANS, ...EXTRAS]) {
           const diff = b[p.k] - a[p.k]
           if (diff > 0) items.push({ id: rid(), txt: `+${diff} ligne${diff > 1 ? 's' : ''} ${p.data}`, who: name, c: p.k })
         }
@@ -248,21 +254,23 @@ export default function App() {
     setTimeout(() => setUnbox({ n, fx, fy, k: rid() }), already ? 0 : 620)
   }, [persistLocal, scheduleWrite])
 
-  // Le 25 décembre à 9h00 : la case 25 s'ouvre toute seule, avec la grande animation une fois.
-  const xmasUnlocked = isUnlocked(XMAS_DAY, now)
+  // 1re visite de la journée : la case du jour s'ouvre toute seule devant la personne (dès 9h00)
+  const curDay = (() => { const t = new Date(now); return t.getFullYear() === YEAR && t.getMonth() === MONTH ? t.getDate() : 0 })()
+  const curUnlocked = curDay > 0 && isUnlocked(curDay, now)
   useEffect(() => {
-    if (!xmasUnlocked) return
-    let shown = false
-    try { shown = localStorage.getItem('advent_2026_xmas_shown') === '1' } catch { /* ignore */ }
+    if (!curUnlocked) return
+    const key = `${YEAR}-${MONTH + 1}-${curDay}`
+    let done = false
+    try { done = localStorage.getItem(LS_AUTO) === key } catch { /* ignore */ }
+    if (done) return
     const t = setTimeout(() => {
-      if (!openedRef.current.includes(XMAS_DAY) || !shown) {
-        try { localStorage.setItem('advent_2026_xmas_shown', '1') } catch { /* ignore */ }
-        const el = document.querySelector('[data-day="25"]')
-        openDoor(XMAS_DAY, el ? { currentTarget: el } : undefined)
-      }
-    }, 1200)
+      try { localStorage.setItem(LS_AUTO, key) } catch { /* ignore */ }
+      const el = document.querySelector(`[data-day="${curDay}"]`)
+      if (el) el.scrollIntoView({ block: 'center', behavior: 'smooth' })
+      setTimeout(() => openDoor(curDay, el ? { currentTarget: el } : undefined), el ? 650 : 0)
+    }, 1300)
     return () => clearTimeout(t)
-  }, [xmasUnlocked, openDoor])
+  }, [curUnlocked, curDay, openDoor])
 
   const doReset = useCallback(() => {
     ignoredRef.current = new Set([...openedRef.current, ...serverOpenedRef.current])
@@ -365,9 +373,9 @@ export default function App() {
           </div>
           <div className="hud-card hud-tier">
             <div className="hud-top"><span className="hud-chip">PALIER</span></div>
-            <div className="hud-big"><b>×{stats.nextMult}</b></div>
-            <div className="hud-lbl">{stats.toNextTier > 0 ? `prochain palier dans ${stats.toNextTier} ligne${stats.toNextTier > 1 ? 's' : ''}` : 'palier maximum 🔥'}</div>
-            <div className="hud-tiers">{TIERS.map(t => <span key={t.x} className={t.x === stats.nextMult ? 'on' : ''}>×{t.x}</span>)}</div>
+            <div className="hud-big"><b>{stats.tier.ab} €</b><small> · {stats.tier.c} €</small></div>
+            <div className="hud-lbl">par ligne 200/300 Go · 350 Go<br />{stats.toNextTier > 0 ? `prochain palier dans ${stats.toNextTier} ligne${stats.toNextTier > 1 ? 's' : ''}` : 'palier maximum 🔥'}</div>
+            <div className="hud-tiers">{TIERS.map(t => <span key={t.ab} className={t.ab === stats.tier.ab ? 'on' : ''}>{t.ab} €</span>)}</div>
           </div>
           <div className="hud-card hud-bat">
             <div className="hud-top">
@@ -418,6 +426,7 @@ export default function App() {
                   <span className="cd-leaf cd-leaf-l"><span className="cd-face" /></span>
                   <span className="cd-leaf cd-leaf-r"><span className="cd-face" /></span>
                   <span className="cd-tag"><span className="cd-num">{n}</span></span>
+                  {n !== XMAS_DAY && <span className="cd-prize">🏆 +{TOP_DAY} €</span>}
                   {locked && <span className="cd-lock">🔒</span>}
                   {burst === n && (
                     <span className="cd-confetti" aria-hidden="true">
@@ -504,11 +513,15 @@ function Rules() {
       <summary>📜 Règles du challenge</summary>
       <ul>
         <li><b>Objectif du mois : {GOAL} lignes mobiles</b> en équipe · {ENVELOPE} € de chèques cadeaux.</li>
-        <li>Forfaits éligibles : <b>9,99 € 200 Go</b> et <b>12,99 € 300 Go</b> = 1 € la ligne · <b>14,99 € 350 Go Monde</b> = 2 € la ligne. Le <s>6,99 €</s> est exclu.</li>
-        <li>La valeur de chaque ligne est <b>multipliée par le palier atteint par l’équipe</b> : ×2 jusqu’à 100 lignes, ×4 de 101 à 200, ×5 de 201 à 300, ×6 de 301 à 350.</li>
-        <li>Semaine de lancement (jusqu’au dim. {LAUNCH_END} déc.) : le <b>14,99 € compte ×2</b>, boosts compris.</li>
-        <li>Chaque case s’ouvre <b>le jour J à 9h00</b> : objectif du jour, boost du jour et valeur de la ligne.</li>
-        <li>On monte ensemble, mais chacun garde <b>ses propres gains</b>. Si le total dépasse {ENVELOPE} €, les gains sont ajustés au prorata.</li>
+        <li>Forfaits éligibles : <b>9,99 € 200 Go</b>, <b>12,99 € 300 Go</b> et <b>14,99 € 350 Go Monde</b>. Le <s>6,99 €</s> est exclu.</li>
+        <li>Ce que rapporte une ligne selon les lignes déjà faites par l’équipe :
+          <table className="rules-t"><thead><tr><th>Lignes équipe</th><th>200 / 300 Go</th><th>350 Go Monde</th></tr></thead>
+            <tbody>{TIERS.map(t => <tr key={t.ab}><td>{Number.isFinite(t.to) ? `${t.from} à ${t.to}` : `${t.from} et +`}</td><td>{t.ab} €</td><td>{t.c} €</td></tr>)}</tbody></table>
+        </li>
+        <li>Semaine de lancement (jusqu’au dim. {LAUNCH_END} déc.) : le <b>14,99 € compte double</b>.</li>
+        <li>🏆 Chaque jour, <b>+{TOP_DAY} € au meilleur vendeur de la journée</b> (partagés en cas d’égalité).</li>
+        <li>Chaque case s’ouvre <b>le jour J à 9h00</b>, avec l’objectif et les surprises du jour.</li>
+        <li>On monte ensemble, mais chacun garde <b>ses propres gains</b>. Le total ne dépasse jamais {ENVELOPE} € (ajustement au prorata si besoin).</li>
         <li>Fermé le 25 décembre : la case s’ouvre toute seule avec la surprise de Noël 🎅</li>
       </ul>
     </details>
@@ -543,10 +556,13 @@ function SalesPanel({ stats, sales, isAdmin, todayNum, now, onChange }) {
   useEffect(() => { if (todayNum) setDay(todayNum) }, [todayNum])
   const dd = stats.days[day]
   const launch = isLaunch(day)
+  // téléphones / accessoires : colonnes visibles seulement une fois la surprise dévoilée, sur les jours concernés
+  const extras = EXTRAS.filter(e => e.on(day) && isUnlocked(e.reveal, now))
+  const cols = `1fr repeat(${3 + extras.length},${extras.length ? 60 : 72}px) 62px`
   return (
     <aside className={`sp ${isAdmin ? 'sp-admin' : ''}`}>
       <div className="sp-head">
-        <div className="sp-title">{isAdmin ? '✏️ Saisie des lignes' : '📊 Lignes par vendeur'}</div>
+        <div className="sp-title">{isAdmin ? '✏️ Saisie des ventes' : '📊 Ventes par vendeur'}</div>
         <div className="sp-day">
           <button onClick={() => setDay(d => Math.max(1, d - 1))} aria-label="Jour précédent">‹</button>
           <select value={day} onChange={e => setDay(Number(e.target.value))}>
@@ -559,12 +575,13 @@ function SalesPanel({ stats, sales, isAdmin, todayNum, now, onChange }) {
         <div className="sp-sum">
           <span>Jour : <b>{dd.L}</b> / {dd.obj || '—'}{dd.reached ? ' ✅' : ''}</span>
           <span>Mois : <b>{stats.total}</b> / {GOAL}</span>
-          <span>Palier ×{Number.isInteger(dd.m) ? dd.m : dd.m.toFixed(1)}{launch ? ' · 14,99 ×2' : ''}</span>
+          <span>Ligne : {eur(dd.vab)} · {eur(dd.vc)}{launch ? ' (×2)' : ''}</span>
+          {dd.winners.length > 0 && <span>🏆 {dd.winners.join(', ')}</span>}
         </div>
       </div>
-      <div className="sp-cols">
+      <div className="sp-cols" style={{ gridTemplateColumns: cols }}>
         <span>Vendeur</span>
-        {PLANS.map(p => <span key={p.k} className={`sp-plan sp-plan-${p.k}`}>{p.price}<small>{p.data}</small></span>)}
+        {[...PLANS, ...extras].map(p => <span key={p.k} className={`sp-plan sp-plan-${p.k}`}>{p.ico ? `${p.ico} ` : ''}{p.price}<small>{p.data}</small></span>)}
         <span>Mois</span>
       </div>
       <div className="sp-list">
@@ -572,9 +589,9 @@ function SalesPanel({ stats, sales, isAdmin, todayNum, now, onChange }) {
           const r = rowOf(sales, day, name)
           const p = stats.per[name]
           return (
-            <div key={name} className={`sp-row ${r.a + r.b + r.c > 0 ? 'sp-row-on' : ''}`}>
-              <span className="sp-name">{name}</span>
-              {PLANS.map(pl => (
+            <div key={name} className={`sp-row ${r.a + r.b + r.c > 0 ? 'sp-row-on' : ''}`} style={{ gridTemplateColumns: cols }}>
+              <span className="sp-name">{dd.winners.includes(name) ? '🏆 ' : ''}{name}</span>
+              {[...PLANS, ...extras].map(pl => (
                 <span key={pl.k} className={`sp-cell sp-plan-${pl.k}`}>
                   {isAdmin && <button className="sp-btn" onClick={() => onChange(day, name, pl.k, -1)} disabled={!r[pl.k]} aria-label={`Retirer une ligne ${pl.price} à ${name}`}>−</button>}
                   <b>{r[pl.k]}</b>
@@ -600,7 +617,11 @@ function Unbox({ data, stats, onClose }) {
   const boost = boostOf(n)
   const dd = stats.days[n]
   const launch = isLaunch(n)
-  const lineVal = dd.L ? dd.m : stats.days[n - 1] ? multAt0(stats.days[n - 1].cumAfter) : 2
+  const before = stats.days[n - 1] ? stats.days[n - 1].cumAfter : 0
+  const tv = tierAt(before + 1)
+  const vab = dd.L ? dd.vab : tv.ab
+  const vc = dd.L ? dd.vc : tv.c * (launch ? 2 : 1)
+  const phoneDay = inPhone(n), accDay = inAcc(n)
   const [canClose, setCanClose] = useState(false)
   useEffect(() => { const t = setTimeout(() => setCanClose(true), 1900); return () => clearTimeout(t) }, [])
 
@@ -617,7 +638,6 @@ function Unbox({ data, stats, onClose }) {
       dl: `${rnd(i, 6) * 0.18}s`,
     }))
   }, [])
-  const fmtM = v => (Number.isInteger(v) ? v : v.toFixed(1))
 
   return (
     <div className={`ub ub-${isSat ? 'sat' : themeOf(n)}`} onClick={() => canClose && onClose()}
@@ -680,16 +700,18 @@ function Unbox({ data, stats, onClose }) {
           </>
         ) : (
           <>
-            {isSat ? <div className="ub-satbadge">💰 ENVELOPPE SURPRISE · {ENV_TOP + ENV_TEAM} €</div>
-              : <div className="ub-title">{special || `${boost?.ico || ''} ${boost?.name || 'Case ouverte !'}`}</div>}
-            <div className="ub-boost">{boost?.txt}{launch && boost && (boost.t === 'c' || boost.t === 'line') ? ' · ×2 sur le 14,99 €' : ''}</div>
+            {isSat ? <div className="ub-satbadge">💰 SAMEDI SURPRISE · {ENV_TOP + ENV_TEAM} €</div>
+              : <div className="ub-title">{special || '🏆 Meilleur vendeur du jour'}</div>}
+            <div className="ub-boost">{isSat ? `${ENV_TOP} € au meilleur vendeur du jour + ${ENV_TEAM} € partagés si l’objectif de ${dd.obj} lignes est atteint · en plus des +${TOP_DAY} €` : `+${TOP_DAY} € pour le meilleur vendeur de la journée`}</div>
+            {phoneDay && <div className="ub-surprise">📱 SURPRISE : <b>+{PHONE.v} € par téléphone vendu</b> jusqu’au {PHONE.to} décembre · reste {eur(stats.phoneLeft)} dans l’enveloppe</div>}
+            {accDay && <div className="ub-surprise">🎧 SURPRISE : <b>+{ACC.v} € par accessoire vendu</b> jusqu’au {ACC.to} décembre · reste {eur(stats.accLeft)} dans l’enveloppe</div>}
             <div className="ub-info">
               <div><span>🎯 Objectif</span><b>{dd.L} / {dd.obj} lignes{dd.reached ? ' ✅' : ''}</b></div>
-              <div><span>📱 Ligne 200 / 300 Go</span><b>{eur(1 * lineVal)}</b></div>
-              <div><span>🌍 Ligne 350 Go Monde</span><b>{eur(2 * lineVal * (launch ? 2 : 1))}</b></div>
-              <div><span>💶 Gain du jour</span><b>{eur(dd.gain * stats.scale)}</b></div>
+              <div><span>📶 Ligne 200 / 300 Go</span><b>{eur(vab)}</b></div>
+              <div><span>🌍 Ligne 350 Go Monde</span><b>{eur(vc)}{launch ? ' (×2)' : ''}</b></div>
+              <div><span>💶 Gagné aujourd’hui</span><b>{eur(dd.gain * stats.scale)}</b></div>
             </div>
-            <div className="ub-mini">Palier ×{fmtM(lineVal)} · {stats.total} / {GOAL} lignes</div>
+            <div className="ub-mini">{stats.total} / {GOAL} lignes · enveloppe {eur(stats.paid)} / {ENVELOPE} €</div>
           </>
         )}
         <button className="ub-btn" onClick={onClose}>Fermer</button>
@@ -698,7 +720,6 @@ function Unbox({ data, stats, onClose }) {
     </div>
   )
 }
-const multAt0 = cum => (cum + 1 <= 100 ? 2 : cum + 1 <= 200 ? 4 : cum + 1 <= 300 ? 5 : 6)
 
 /* Bonhomme de neige 3D (boules ombrées), prénom sur le ventre, animation selon `kind` */
 function Snowman({ name, kind, c = 0, className = '', style, phone }) {

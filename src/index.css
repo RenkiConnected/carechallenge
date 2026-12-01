@@ -836,3 +836,17 @@ button{ font-family:inherit; }
   .ub-info{ gap:5px; } .ub-info div{ padding:5px 8px; } .ub-info span{ font-size:.66rem; } .ub-info b{ font-size:.9rem; }
   .ub-mini{ margin-bottom:8px; } .ub-btn{ padding:10px 22px; }
 }
+/* v53 : étiquette +10 € sur chaque paquet, surprises, barème */
+.cd-prize{ position:absolute; left:50%; bottom:-7px; transform:translateX(-50%); z-index:4; white-space:nowrap;
+  font-size:clamp(.42rem,1.7vw,.66rem); font-weight:800; line-height:1; padding:2px 4px; border-radius:6px;
+  background:linear-gradient(135deg,#ffe58a,#e0a515); color:#3a2500; box-shadow:0 2px 5px rgba(0,0,0,.45); pointer-events:none; }
+.cd-open .cd-prize{ opacity:.55; }
+.cd-lock{ bottom:auto; top:-5px; }
+.ub-surprise{ margin:0 auto 8px; max-width:360px; padding:8px 12px; border-radius:12px; font-size:.88rem; color:#2a1700;
+  background:linear-gradient(135deg,#ffe58a,#e0a515); box-shadow:0 0 22px rgba(255,210,74,.55); animation:xm-pulse 1.4s ease-in-out infinite; }
+.rules-t{ width:100%; margin:6px 0 2px; border-collapse:collapse; font-size:.82rem; }
+.rules-t th,.rules-t td{ padding:4px 6px; text-align:center; border-bottom:1px solid rgba(255,255,255,.1); }
+.rules-t th{ color:#9fb8dc; font-weight:600; } .rules-t td:first-child{ text-align:left; }
+.hud-tier .hud-big small{ font-size:.95rem; color:#9fe0ff; }
+.sp-plan-p .sp-plus{ background:linear-gradient(135deg,#ff7ab6,#e0569b); }
+.sp-plan-x .sp-plus{ background:linear-gradient(135deg,#ffd24a,#d99c10); }

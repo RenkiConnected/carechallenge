@@ -18,18 +18,19 @@ export const PLANS = [
   { k: 'c', price: '14,99 €', data: '350 Go Monde', base: 2 },
 ]
 
-// Semaine de lancement : jusqu'au dimanche 6 décembre, le 14,99 € compte double (ligne + boosts).
+// Semaine de lancement : jusqu'au dimanche 6 décembre, le 14,99 € vaut double.
 export const LAUNCH_END = 6
 export const isLaunch = d => d <= LAUNCH_END
 
-// Paliers d'équipe : multiplicateur selon le n° de la ligne dans le mois (toute l'équipe confondue)
+// Barème en euros selon le nombre de lignes déjà faites par l'équipe dans le mois
+//  ab = 9,99 € 200 Go et 12,99 € 300 Go · c = 14,99 € 350 Go Monde
 export const TIERS = [
-  { from: 1, to: 100, x: 2 },
-  { from: 101, to: 200, x: 4 },
-  { from: 201, to: 300, x: 5 },
-  { from: 301, to: Infinity, x: 6 },
+  { from: 1, to: 150, ab: 2, c: 3 },
+  { from: 151, to: 250, ab: 3, c: 4 },
+  { from: 251, to: 320, ab: 4, c: 5 },
+  { from: 321, to: Infinity, ab: 5, c: 6 },
 ]
-export const multAt = k => (k <= 100 ? 2 : k <= 200 ? 4 : k <= 300 ? 5 : 6)
+export const tierAt = k => TIERS.find(t => k >= t.from && k <= t.to) || TIERS[TIERS.length - 1]
 
 const dow = d => new Date(YEAR, MONTH, d).getDay()
 export const isSaturday = d => dow(d) === 6
@@ -38,48 +39,22 @@ export const isSunday = d => dow(d) === 0
 // Objectif d'équipe par jour : 22 j. de semaine × 11 + 4 samedis × 18 + 4 dimanches × 9 = 350
 export const objectiveOf = d => (d === CLOSED_DAY ? 0 : isSaturday(d) ? 18 : isSunday(d) ? 9 : 11)
 
-// Samedi : enveloppe cachée → 100 € au meilleur vendeur du jour + 50 € partagés si l'objectif du jour est atteint
-export const ENV_TOP = 100
-export const ENV_TEAM = 50
+// Meilleur vendeur du jour (affiché sur chaque paquet)
+export const TOP_DAY = 10
+// Samedi (surprise) : 50 € au meilleur vendeur + 25 € partagés si l'objectif du jour est atteint
+export const ENV_TOP = 50
+export const ENV_TEAM = 25
+// Surprises (dévoilées seulement à l'ouverture de la case)
+export const PHONE = { from: 18, to: 26, v: 5, budget: 150 }
+export const ACC = { from: 28, to: 31, v: 1, budget: 50 }
+export const inPhone = d => d >= PHONE.from && d <= PHONE.to && d !== CLOSED_DAY
+export const inAcc = d => d >= ACC.from && d <= ACC.to
 
-// Boost du jour (révélé à l'ouverture de la case)
-//  line : +v € par ligne éligible · c : +v € par 14,99 € · top : +v € au meilleur vendeur du jour
-//  reach : +v € à chaque vendeur qui atteint n lignes · team : +v € à chaque vendeur ayant vendu si objectif atteint
-//  env : enveloppe surprise du samedi
-export const BOOSTS = {
-  1: { t: 'top', v: 10, ico: '🚀', name: 'Top départ', txt: 'Le meilleur vendeur du jour gagne +10 €' },
-  2: { t: 'line', v: 1, ico: '⚡', name: 'Charge rapide', txt: '+1 € sur chaque ligne vendue aujourd’hui' },
-  3: { t: 'c', v: 2, ico: '🌍', name: 'Roaming Monde', txt: '+2 € par forfait 14,99 € 350 Go Monde' },
-  4: { t: 'reach', n: 3, v: 5, ico: '🎯', name: 'Triple SIM', txt: '3 lignes dans la journée = +5 €' },
-  5: { t: 'env' },
-  6: { t: 'c', v: 2, ico: '🌍', name: 'Dernier jour du ×2', txt: '+2 € par 14,99 € (doublé aujourd’hui encore)' },
-  7: { t: 'team', v: 3, ico: '🤝', name: 'Réseau 5G', txt: 'Objectif d’équipe atteint = +3 € pour chaque vendeur' },
-  8: { t: 'line', v: 1, ico: '⚡', name: 'Charge rapide', txt: '+1 € sur chaque ligne vendue aujourd’hui' },
-  9: { t: 'top', v: 10, ico: '🏆', name: 'Meilleur signal', txt: 'Le meilleur vendeur du jour gagne +10 €' },
-  10: { t: 'c', v: 2, ico: '🌍', name: 'Roaming Monde', txt: '+2 € par forfait 14,99 € 350 Go Monde' },
-  11: { t: 'reach', n: 3, v: 5, ico: '🎯', name: 'Triple SIM', txt: '3 lignes dans la journée = +5 €' },
-  12: { t: 'env' },
-  13: { t: 'line', v: 1, ico: '⚡', name: 'Dimanche connecté', txt: '+1 € sur chaque ligne vendue aujourd’hui' },
-  14: { t: 'team', v: 3, ico: '🤝', name: 'Réseau 5G', txt: 'Objectif d’équipe atteint = +3 € pour chaque vendeur' },
-  15: { t: 'c', v: 2, ico: '🌍', name: 'Roaming Monde', txt: '+2 € par forfait 14,99 € 350 Go Monde' },
-  16: { t: 'reach', n: 4, v: 6, ico: '📶', name: 'Quatre barres', txt: '4 lignes dans la journée = +6 €' },
-  17: { t: 'top', v: 10, ico: '🏆', name: 'Meilleur signal', txt: 'Le meilleur vendeur du jour gagne +10 €' },
-  18: { t: 'line', v: 1, ico: '⚡', name: 'Charge rapide', txt: '+1 € sur chaque ligne vendue aujourd’hui' },
-  19: { t: 'env' },
-  20: { t: 'c', v: 2, ico: '🌍', name: 'Roaming Monde', txt: '+2 € par forfait 14,99 € 350 Go Monde' },
-  21: { t: 'team', v: 3, ico: '🤝', name: 'Réseau 5G', txt: 'Objectif d’équipe atteint = +3 € pour chaque vendeur' },
-  22: { t: 'line', v: 1, ico: '⚡', name: 'Charge rapide', txt: '+1 € sur chaque ligne vendue aujourd’hui' },
-  23: { t: 'top', v: 15, ico: '🏆', name: 'Sprint de Noël', txt: 'Le meilleur vendeur du jour gagne +15 €' },
-  24: { t: 'reach', n: 3, v: 8, ico: '🎅', name: 'Réveillon', txt: '3 lignes dans la journée = +8 €' },
-  26: { t: 'env' },
-  27: { t: 'line', v: 1, ico: '⚡', name: 'Dimanche connecté', txt: '+1 € sur chaque ligne vendue aujourd’hui' },
-  28: { t: 'c', v: 2, ico: '🌍', name: 'Roaming Monde', txt: '+2 € par forfait 14,99 € 350 Go Monde' },
-  29: { t: 'team', v: 3, ico: '🤝', name: 'Réseau 5G', txt: 'Objectif d’équipe atteint = +3 € pour chaque vendeur' },
-  30: { t: 'top', v: 10, ico: '🏆', name: 'Meilleur signal', txt: 'Le meilleur vendeur du jour gagne +10 €' },
-  31: { t: 'line', v: 2, ico: '🥂', name: 'Réveillon', txt: '+2 € sur chaque ligne vendue aujourd’hui' },
+export const boostOf = d => {
+  if (d === CLOSED_DAY) return null
+  if (isSaturday(d)) return { t: 'env', ico: '💰', name: 'Samedi surprise', txt: `Enveloppe de ${ENV_TOP + ENV_TEAM} € : ${ENV_TOP} € au meilleur vendeur du jour + ${ENV_TEAM} € partagés si l’objectif du jour est atteint` }
+  return { t: 'top', ico: '🏆', name: 'Meilleur vendeur du jour', txt: `+${TOP_DAY} € pour le meilleur vendeur de la journée` }
 }
-export const ENV_BOOST = { ico: '💰', name: 'Enveloppe surprise', txt: `Enveloppe de ${ENV_TOP + ENV_TEAM} € : ${ENV_TOP} € au meilleur vendeur du jour + ${ENV_TEAM} € partagés si l’objectif du jour est atteint` }
-export const boostOf = d => (BOOSTS[d]?.t === 'env' ? { ...BOOSTS[d], ...ENV_BOOST } : BOOSTS[d] || null)
 
 // Une case s'ouvre le jour J à 9h00 heure de Paris (décembre = UTC+1 → 8h00 UTC)
 export const unlockAt = d => Date.UTC(YEAR, MONTH, d, 8, 0, 0)
@@ -88,61 +63,63 @@ export const isUnlocked = (d, now = Date.now()) => now >= unlockAt(d)
 const num = v => { const n = Math.floor(Number(v)); return Number.isFinite(n) && n > 0 ? n : 0 }
 export const rowOf = (sales, d, name) => {
   const r = sales?.[d]?.[name] || {}
-  return { a: num(r.a), b: num(r.b), c: num(r.c) }
+  return { a: num(r.a), b: num(r.b), c: num(r.c), p: num(r.p), x: num(r.x) }
 }
 
-// Calcul complet du challenge à partir des ventes { [jour]: { [prénom]: { a, b, c } } }
+// Calcul complet du challenge à partir des ventes { [jour]: { [prénom]: { a, b, c, p, x } } }
 export function compute(sales) {
-  const per = Object.fromEntries(TEAM.map(n => [n, { name: n, a: 0, b: 0, c: 0, lines: 0, lineGain: 0, boostGain: 0, raw: 0, gain: 0 }]))
+  const per = Object.fromEntries(TEAM.map(n => [n, { name: n, a: 0, b: 0, c: 0, p: 0, x: 0, lines: 0, lineGain: 0, bonusGain: 0, raw: 0, gain: 0 }]))
   const days = {}
   let cum = 0
+  let phoneLeft = PHONE.budget, accLeft = ACC.budget
   for (let d = 1; d <= DAYS; d++) {
     const rows = TEAM.map(name => { const r = rowOf(sales, d, name); return { name, ...r, l: r.a + r.b + r.c } })
     const L = rows.reduce((s, r) => s + r.l, 0)
-    let M = 0
-    for (let k = cum + 1; k <= cum + L; k++) M += multAt(k)
-    const m = L ? M / L : multAt(cum + 1)
-    const launch = isLaunch(d)
-    const cx = launch ? 2 : 1
+    // valeur moyenne d'une ligne sur la plage [cum+1 .. cum+L] (l'ordre exact dans la journée n'est pas connu)
+    let sab = 0, sc = 0
+    for (let k = cum + 1; k <= cum + L; k++) { const t = tierAt(k); sab += t.ab; sc += t.c }
+    const t0 = tierAt(cum + 1)
+    const vab = L ? sab / L : t0.ab
+    const vc = (L ? sc / L : t0.c) * (isLaunch(d) ? 2 : 1)
     const obj = objectiveOf(d)
     const reached = obj > 0 && L >= obj
-    const b = BOOSTS[d]
     const maxL = Math.max(0, ...rows.map(r => r.l))
-    const winners = maxL > 0 ? rows.filter(r => r.l === maxL) : []
+    const winners = maxL > 0 && d !== CLOSED_DAY ? rows.filter(r => r.l === maxL) : []
     const sellers = rows.filter(r => r.l > 0)
+    // téléphones / accessoires : jusqu'à épuisement de l'enveloppe (partage au prorata si elle se vide ce jour-là)
+    const P = inPhone(d) ? rows.reduce((s, r) => s + r.p, 0) : 0
+    const X = inAcc(d) ? rows.reduce((s, r) => s + r.x, 0) : 0
+    const pRate = P ? Math.min(P * PHONE.v, phoneLeft) / P : 0
+    const xRate = X ? Math.min(X * ACC.v, accLeft) / X : 0
+    phoneLeft -= P * pRate; accLeft -= X * xRate
+    const sat = isSaturday(d)
     let dayGain = 0
     const dayRows = {}
     for (const r of rows) {
-      const lineG = ((r.a + r.b) * 1 + r.c * 2 * cx) * m
-      let boostG = 0
-      if (b && r.l > 0) {
-        if (b.t === 'line') boostG = (r.a + r.b) * b.v + r.c * b.v * cx
-        else if (b.t === 'c') boostG = r.c * b.v * cx
-        else if (b.t === 'top') boostG = winners.some(w => w.name === r.name) ? b.v / winners.length : 0
-        else if (b.t === 'reach') boostG = r.l >= b.n ? b.v : 0
-        else if (b.t === 'team') boostG = reached ? b.v : 0
-        else if (b.t === 'env') {
-          boostG = (winners.some(w => w.name === r.name) ? ENV_TOP / winners.length : 0) + (reached ? ENV_TEAM / sellers.length : 0)
-        }
-      }
-      const p = per[r.name]
-      p.a += r.a; p.b += r.b; p.c += r.c; p.lines += r.l
-      p.lineGain += lineG; p.boostGain += boostG
-      dayGain += lineG + boostG
-      dayRows[r.name] = { ...r, lineG, boostG }
+      const lineG = (r.a + r.b) * vab + r.c * vc
+      const isWin = winners.some(w => w.name === r.name)
+      let bonusG = isWin ? TOP_DAY / winners.length : 0
+      if (sat && r.l > 0) bonusG += (isWin ? ENV_TOP / winners.length : 0) + (reached ? ENV_TEAM / sellers.length : 0)
+      if (inPhone(d)) bonusG += r.p * pRate
+      if (inAcc(d)) bonusG += r.x * xRate
+      const pp = per[r.name]
+      pp.a += r.a; pp.b += r.b; pp.c += r.c; pp.p += r.p; pp.x += r.x; pp.lines += r.l
+      pp.lineGain += lineG; pp.bonusGain += bonusG
+      dayGain += lineG + bonusG
+      dayRows[r.name] = { ...r, lineG, bonusG }
     }
     cum += L
-    days[d] = { d, L, obj, reached, m, cumAfter: cum, gain: dayGain, rows: dayRows }
+    days[d] = { d, L, obj, reached, vab, vc, P, X, cumAfter: cum, gain: dayGain, rows: dayRows, winners: winners.map(w => w.name) }
   }
   let raw = 0
-  for (const p of Object.values(per)) { p.raw = p.lineGain + p.boostGain; raw += p.raw }
+  for (const p of Object.values(per)) { p.raw = p.lineGain + p.bonusGain; raw += p.raw }
   const scale = raw > ENVELOPE ? ENVELOPE / raw : 1
   for (const p of Object.values(per)) p.gain = p.raw * scale
-  const tier = TIERS.find(t => cum + 1 >= t.from && cum + 1 <= t.to)
+  const tier = tierAt(cum + 1)
   return {
     per, days, total: cum, raw, scale, paid: Math.min(raw, ENVELOPE),
-    tier, nextMult: multAt(cum + 1),
-    toNextTier: tier && Number.isFinite(tier.to) ? tier.to - cum : 0,
+    tier, toNextTier: Number.isFinite(tier.to) ? tier.to - cum : 0,
+    phoneLeft, accLeft,
     ranking: Object.values(per).sort((x, y) => y.gain - x.gain || y.lines - x.lines || x.name.localeCompare(y.name)),
   }
 }
