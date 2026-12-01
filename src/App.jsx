@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, useCallback, useMemo } from 'react'
 import { db, isConfigured, doc, setDoc, onSnapshot } from './firebase'
 
-const APP_VERSION = 'v48 · Noel 2026 · 31 jours · Renki Connected'
+const APP_VERSION = 'v49 · Noel 2026 · reset local'
 const DOC_ID = 'state'
 const LS_KEY = 'advent_2026_v1'
+const LS_IGNORED = 'advent_2026_ignored' // cases refermées sur CE navigateur uniquement
 const YEAR = 2026
 const MONTH = 11 // décembre
 const DAYS = 31
@@ -48,6 +49,12 @@ export default function App() {
   useEffect(() => { openedRef.current = opened }, [opened])
   useEffect(() => { resetKeyRef.current = resetKey }, [resetKey])
 
+  // « Tout refermer » ne touche QUE ce navigateur : on mémorise localement les cases à ignorer
+  // (celles ouvertes au moment du reset), sans rien effacer sur le serveur pour les autres.
+  const ignoredRef = useRef(new Set((() => { try { return JSON.parse(localStorage.getItem(LS_IGNORED) || '[]') } catch { return [] } })()))
+  const saveIgnored = () => { try { localStorage.setItem(LS_IGNORED, JSON.stringify([...ignoredRef.current])) } catch { /* ignore */ } }
+  const serverOpenedRef = useRef([])
+
   const persistLocal = useCallback((o, rk) => {
     try { localStorage.setItem(LS_KEY, JSON.stringify({ opened: o, resetKey: rk })) } catch { /* ignore */ }
   }, [])
@@ -59,7 +66,7 @@ export default function App() {
   const writeNow = useCallback(() => {
     if (!isConfigured || !db) return
     setDoc(doc(db, 'challenge', DOC_ID), {
-      adventOpened: openedRef.current,
+      adventOpened: [...new Set([...serverOpenedRef.current, ...openedRef.current])],
       adventResetKey: resetKeyRef.current || 'init',
       adventUpdatedAt: Date.now(),
     }, { merge: true })
@@ -91,9 +98,11 @@ export default function App() {
       if (srvRK !== resetKeyRef.current) {
         setResetKey(srvRK); setOpened(srvOpened); persistLocal(srvOpened, srvRK); return
       }
-      const union = [...new Set([...openedRef.current, ...srvOpened])]
-      if (union.length !== openedRef.current.length) { setOpened(union); persistLocal(union, srvRK) }
-      if (union.length !== srvOpened.length) scheduleWrite()
+      serverOpenedRef.current = srvOpened
+      const visible = srvOpened.filter(n => !ignoredRef.current.has(n))
+      const union = [...new Set([...openedRef.current, ...visible])]
+      if (union.length !== openedRef.current.length) { openedRef.current = union; setOpened(union); persistLocal(union, srvRK) }
+      if (openedRef.current.some(n => !srvOpened.includes(n))) scheduleWrite()
     }, () => { setOnline(false); setSyncErr(true) })
     return () => { unsub(); if (writeTimer.current) clearTimeout(writeTimer.current) }
   }, [persistLocal, scheduleWrite])
@@ -138,6 +147,7 @@ export default function App() {
     if (!already) {
       const next = [...openedRef.current, n]
       openedRef.current = next
+      if (ignoredRef.current.delete(n)) saveIgnored()
       setOpened(next); persistLocal(next, resetKeyRef.current)
       setBurst(n); setTimeout(() => setBurst(b => (b === n ? null : b)), 1600)
       if (SATURDAYS.includes(n)) setSantaRun(x => x + 1)
@@ -148,13 +158,12 @@ export default function App() {
   }, [persistLocal, scheduleWrite])
 
   const doReset = useCallback(() => {
-    const rk = rid()
-    setResetKey(rk); setOpened([]); openedRef.current = []; resetKeyRef.current = rk
-    persistLocal([], rk); setConfirmReset(false); setUnbox(null)
-    if (isConfigured && db) {
-      setDoc(doc(db, 'challenge', DOC_ID), { adventOpened: [], adventResetKey: rk, adventUpdatedAt: Date.now() }, { merge: true })
-        .catch(() => setSyncErr(true))
-    }
+    // Referme toutes les cases SUR CE NAVIGATEUR seulement (aucune écriture serveur).
+    ignoredRef.current = new Set([...openedRef.current, ...serverOpenedRef.current])
+    saveIgnored()
+    openedRef.current = []
+    setOpened([]); persistLocal([], resetKeyRef.current)
+    setConfirmReset(false); setUnbox(null)
   }, [persistLocal])
 
   const today = new Date()
@@ -289,7 +298,6 @@ export default function App() {
 
       <footer className="xm-footer">
         <button className="xm-reset" onClick={() => setConfirmReset(true)}>↺ Tout refermer</button>
-        <button className="xm-santa-btn" onClick={() => setSantaRun(n => n + 1)}>🛷 Père Noël</button>
         <span className="xm-status">
           {!isConfigured ? '📴 Local' : syncErr ? `⚠️ ${errCode}` : online ? '🟢 Partagé en direct' : '🟡 Connexion…'}
         </span>
@@ -303,7 +311,7 @@ export default function App() {
           <div className="xm-card" onClick={e => e.stopPropagation()}>
             <div className="xm-card-gift">🧹</div>
             <div className="xm-card-day">Tout refermer&nbsp;?</div>
-            <div className="xm-card-txt">Les {DAYS} cases seront refermées pour tout le monde.</div>
+            <div className="xm-card-txt">Les {DAYS} cases seront refermées <b>sur ce navigateur uniquement</b>. Les autres ne sont pas touchés.</div>
             <div className="xm-card-actions">
               <button className="xm-card-btn xm-ghost" onClick={() => setConfirmReset(false)}>Annuler</button>
               <button className="xm-card-btn" onClick={doReset}>Oui, refermer</button>
