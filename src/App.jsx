@@ -1,14 +1,16 @@
 import { useEffect, useRef, useState, useCallback, useMemo } from 'react'
 import { db, isConfigured, doc, setDoc, onSnapshot } from './firebase'
+import {
+  YEAR, MONTH, DAYS, ENVELOPE, GOAL, TEAM, PLANS, TIERS, LAUNCH_END, CLOSED_DAY, ENV_TOP, ENV_TEAM,
+  objectiveOf, boostOf, isUnlocked, unlockAt, isLaunch, rowOf, compute, eur,
+} from './challenge'
 
-const APP_VERSION = 'v50 · Noel 2026 · bonshommes de neige'
+const APP_VERSION = 'v52 · Noël 2026 · challenge lignes'
 const DOC_ID = 'state'
 const LS_KEY = 'advent_2026_v1'
 const LS_IGNORED = 'advent_2026_ignored' // cases refermées sur CE navigateur uniquement
-const YEAR = 2026
-const MONTH = 11 // décembre
-const DAYS = 31
-const TOTAL_PRIZE = 1500
+const LS_ADMIN = 'advent_2026_admin'      // ce navigateur peut saisir les lignes
+const ADMIN_CODE = 'renki2026'
 
 const WEEK = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim']
 const DAY_LONG = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi']
@@ -18,32 +20,32 @@ const TRAILING = (7 - ((FIRST_OFFSET + DAYS) % 7)) % 7
 const SATURDAYS = Array.from({ length: DAYS }, (_, i) => i + 1).filter(n => dateOf(n).getDay() === 6)
 const SPECIAL = { 24: 'Réveillon de Noël', 25: 'Joyeux Noël', 31: 'Réveillon du Nouvel An' }
 
-// ---- Case du 25 décembre : verrouillée jusqu'au jour J, puis s'ouvre TOUTE SEULE.
-// Contenu provisoire : à remplacer quand Renki aura donné la surprise.
-const XMAS_DAY = 25
+// ---- Case du 25 décembre : contenu provisoire, à remplacer quand Renki aura donné la surprise.
+const XMAS_DAY = CLOSED_DAY
 const XMAS_SURPRISE = { emoji: '🎁', title: 'Joyeux Noël', msg: 'La grande surprise de Noël sera dévoilée ici 🎅' }
-const isXmasUnlocked = () => {
-  const t = new Date()
-  return t.getFullYear() > YEAR || (t.getFullYear() === YEAR && t.getMonth() === MONTH && t.getDate() >= XMAS_DAY)
-}
 
-// ---- Collaborateurs affichés sur les bonshommes de neige (tirés au hasard à chaque visite)
-const TEAM = ['Yannis', 'David', 'Florent', 'Quentin', 'Bryan', 'Damien', 'Anthony', 'Romain', 'Yasmine',
-  'Michael', 'Leo', 'Natasha', 'Jeff', 'Cindy', 'Johan', 'Adrien', 'Gillou']
 const shuffle = a => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]] } return b }
 const SM_COLORS = [
   { hat: '#e03049', scarf: '#e03049' }, { hat: '#1f8a55', scarf: '#2fbf71' }, { hat: '#3b6fd8', scarf: '#4fb3ff' },
   { hat: '#7c4dff', scarf: '#a786ff' }, { hat: '#d99c10', scarf: '#ffd24a' }, { hat: '#e0569b', scarf: '#ff7ab6' },
 ]
 
+// Petits pictos tech + Noël sur les cases (le samedi ne se distingue pas : l'enveloppe reste secrète)
 const SURPRISES = [
-  '🎁', '⭐', '🍬', '🔔', '🧦', '🍫', '🎀', '🕯️', '❄️', '🦌', '🍪', '🎄', '🧸', '🥛', '🎶', '🛷',
-  '🧤', '🍊', '🌟', '🎅', '⛄', '🎊', '🔮', '🎄', '🎅', '🏆', '💝', '🍭', '🎉', '✨', '🥂',
+  '📱', '🎁', '🎧', '🔋', '📶', '⌚', '🎄', '💡', '🛰️', '🔔', '📲', '🎀', '💾', '❄️', '🔌', '🎅',
+  '📡', '⭐', '🕹️', '🎶', '🛷', '📸', '🌐', '⛄', '🎁', '💳', '🍾', '💎', '🎉', '✨', '🥂',
 ]
-const emojiOf = n => (n === XMAS_DAY ? XMAS_SURPRISE.emoji : SATURDAYS.includes(n) ? '👑' : SURPRISES[n - 1])
-const themeOf = n => (SATURDAYS.includes(n) ? 'sat' : SPECIAL[n] ? 'gold' : n % 2 ? 'red' : 'green')
+const emojiOf = n => (n === XMAS_DAY ? XMAS_SURPRISE.emoji : SURPRISES[n - 1])
+const themeOf = n => (SPECIAL[n] ? 'gold' : n % 2 ? 'red' : 'green')
 
 const rid = () => Math.random().toString(36).slice(2)
+const pad2 = v => String(v).padStart(2, '0')
+const countdown = ms => {
+  if (ms <= 0) return 'maintenant'
+  const m = Math.floor(ms / 60000), h = Math.floor(m / 60), j = Math.floor(h / 24)
+  if (j >= 1) return `${j} j ${h % 24} h`
+  return h >= 1 ? `${h} h ${pad2(m % 60)}` : `${Math.max(1, m)} min`
+}
 
 export default function App() {
   const [opened, setOpened] = useState(() => {
@@ -63,16 +65,34 @@ export default function App() {
   const sleighRef = useRef(null)
   const [toast, setToast] = useState('')
   const [shake, setShake] = useState(null)
+  const [now, setNow] = useState(() => Date.now())
+  const [sales, setSales] = useState({})
+  const [notifs, setNotifs] = useState([])
+  const [isAdmin, setIsAdmin] = useState(() => { try { return localStorage.getItem(LS_ADMIN) === '1' } catch { return false } })
   const names = useMemo(() => shuffle(TEAM), [])
-  const xmasUnlocked = isXmasUnlocked()
+
+  // Horloge : déverrouille les cases à 9h00 et fait tourner le compte à rebours
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 20000); return () => clearInterval(t) }, [])
+
+  // Activation du mode saisie sur CE navigateur : ?admin=renki2026 (et ?admin=off pour le retirer)
+  useEffect(() => {
+    try {
+      const u = new URL(window.location.href)
+      const v = u.searchParams.get('admin')
+      if (v === null) return
+      if (v === ADMIN_CODE) { localStorage.setItem(LS_ADMIN, '1'); setIsAdmin(true) }
+      if (v === 'off') { localStorage.removeItem(LS_ADMIN); setIsAdmin(false) }
+      u.searchParams.delete('admin')
+      window.history.replaceState(null, '', u.pathname + (u.search || '') + u.hash)
+    } catch { /* ignore */ }
+  }, [])
 
   const openedRef = useRef(opened)
   const resetKeyRef = useRef(resetKey)
   useEffect(() => { openedRef.current = opened }, [opened])
   useEffect(() => { resetKeyRef.current = resetKey }, [resetKey])
 
-  // « Tout refermer » ne touche QUE ce navigateur : on mémorise localement les cases à ignorer
-  // (celles ouvertes au moment du reset), sans rien effacer sur le serveur pour les autres.
+  // « Tout refermer » ne touche QUE ce navigateur
   const ignoredRef = useRef(new Set((() => { try { return JSON.parse(localStorage.getItem(LS_IGNORED) || '[]') } catch { return [] } })()))
   const saveIgnored = () => { try { localStorage.setItem(LS_IGNORED, JSON.stringify([...ignoredRef.current])) } catch { /* ignore */ } }
   const serverOpenedRef = useRef([])
@@ -81,7 +101,7 @@ export default function App() {
     try { localStorage.setItem(LS_KEY, JSON.stringify({ opened: o, resetKey: rk })) } catch { /* ignore */ }
   }, [])
 
-  // ---------- Synchro Firebase ----------
+  // ---------- Synchro Firebase (cases ouvertes) ----------
   const writeTimer = useRef(null)
   const retryTimer = useRef(null)
   const retryDelay = useRef(1000)
@@ -109,12 +129,36 @@ export default function App() {
     writeTimer.current = setTimeout(writeNow, 250)
   }, [writeNow])
 
+  // ---------- Notifications « +1 ligne » quand les ventes changent ----------
+  const prevSalesRef = useRef(null)
+  const pushNotifs = useCallback(next => {
+    const prev = prevSalesRef.current
+    prevSalesRef.current = next
+    if (!prev) return
+    const items = []
+    for (let d = 1; d <= DAYS; d++) {
+      for (const name of TEAM) {
+        const a = rowOf(prev, d, name), b = rowOf(next, d, name)
+        for (const p of PLANS) {
+          const diff = b[p.k] - a[p.k]
+          if (diff > 0) items.push({ id: rid(), txt: `+${diff} ligne${diff > 1 ? 's' : ''} ${p.data}`, who: name, c: p.k })
+        }
+      }
+    }
+    if (!items.length) return
+    const add = items.slice(-3)
+    setNotifs(n => [...n.slice(-2), ...add])
+    add.forEach(it => setTimeout(() => setNotifs(n => n.filter(x => x.id !== it.id)), 4200))
+  }, [])
+
   useEffect(() => {
     if (!isConfigured || !db) return
     const unsub = onSnapshot(doc(db, 'challenge', DOC_ID), snap => {
       setOnline(true)
       const d = snap.exists() ? snap.data() : null
       if (!d) return
+      const srvSales = d.adventSales && typeof d.adventSales === 'object' ? d.adventSales : {}
+      setSales(srvSales); pushNotifs(srvSales)
       const srvOpened = Array.isArray(d.adventOpened) ? d.adventOpened : []
       const srvRK = d.adventResetKey || 'init'
       if (srvRK !== resetKeyRef.current) {
@@ -127,7 +171,7 @@ export default function App() {
       if (openedRef.current.some(n => !srvOpened.includes(n))) scheduleWrite()
     }, () => { setOnline(false); setSyncErr(true) })
     return () => { unsub(); if (writeTimer.current) clearTimeout(writeTimer.current) }
-  }, [persistLocal, scheduleWrite])
+  }, [persistLocal, scheduleWrite, pushNotifs])
 
   useEffect(() => {
     const flush = () => { if (writeTimer.current) { clearTimeout(writeTimer.current); writeTimer.current = null; writeNow() } }
@@ -136,6 +180,23 @@ export default function App() {
     window.addEventListener('pagehide', flush)
     return () => { document.removeEventListener('visibilitychange', onVis); window.removeEventListener('pagehide', flush) }
   }, [writeNow])
+
+  // ---------- Saisie des lignes (navigateur admin uniquement) ----------
+  const salesRef = useRef(sales)
+  useEffect(() => { salesRef.current = sales }, [sales])
+  const changeLine = useCallback((day, name, k, delta) => {
+    if (!isAdmin) return
+    const cur = rowOf(salesRef.current, day, name)
+    const nextRow = { ...cur, [k]: Math.max(0, cur[k] + delta) }
+    if (nextRow[k] === cur[k]) return
+    const next = { ...salesRef.current, [day]: { ...(salesRef.current[day] || {}), [name]: nextRow } }
+    salesRef.current = next
+    setSales(next)
+    if (!isConfigured || !db) return
+    setDoc(doc(db, 'challenge', DOC_ID), { adventSales: { [day]: { [name]: nextRow } }, adventSalesAt: Date.now() }, { merge: true })
+      .then(() => { setSyncErr(false); setErrCode('') })
+      .catch(e => { setSyncErr(true); setErrCode(e?.code || e?.message || 'inconnue') })
+  }, [isAdmin])
 
   // ---------- Le traîneau lâche des cadeaux pendant qu'il vole ----------
   useEffect(() => {
@@ -162,9 +223,11 @@ export default function App() {
   }, [])
 
   const openDoor = useCallback((n, e) => {
-    if (n === XMAS_DAY && !isXmasUnlocked()) {
+    if (!isUnlocked(n)) {
       setShake(n); setTimeout(() => setShake(s => (s === n ? null : s)), 700)
-      setToast('🎄 Cette case s\u2019ouvrira toute seule le 25 décembre !')
+      setToast(n === XMAS_DAY
+        ? '🎄 Cette case s’ouvrira toute seule le 25 décembre à 9h00 !'
+        : `🔒 Cette case s’ouvre le ${DAY_LONG[dateOf(n).getDay()]} ${n} décembre à 9h00`)
       setTimeout(() => setToast(''), 2800)
       return
     }
@@ -185,7 +248,8 @@ export default function App() {
     setTimeout(() => setUnbox({ n, fx, fy, k: rid() }), already ? 0 : 620)
   }, [persistLocal, scheduleWrite])
 
-  // Le 25 décembre (et après) : la case 25 s'ouvre toute seule, avec la grande animation une fois.
+  // Le 25 décembre à 9h00 : la case 25 s'ouvre toute seule, avec la grande animation une fois.
+  const xmasUnlocked = isUnlocked(XMAS_DAY, now)
   useEffect(() => {
     if (!xmasUnlocked) return
     let shown = false
@@ -201,7 +265,6 @@ export default function App() {
   }, [xmasUnlocked, openDoor])
 
   const doReset = useCallback(() => {
-    // Referme toutes les cases SUR CE NAVIGATEUR seulement (aucune écriture serveur).
     ignoredRef.current = new Set([...openedRef.current, ...serverOpenedRef.current])
     saveIgnored()
     openedRef.current = []
@@ -209,22 +272,25 @@ export default function App() {
     setConfirmReset(false); setUnbox(null)
   }, [persistLocal])
 
-  const today = new Date()
+  const today = new Date(now)
   const todayNum = today.getFullYear() === YEAR && today.getMonth() === MONTH ? today.getDate() : 0
-  const count = opened.length
+  const stats = useMemo(() => compute(sales), [sales])
+  const nextLocked = Array.from({ length: DAYS }, (_, i) => i + 1).find(n => !isUnlocked(n, now))
+  const bars = Math.min(5, Math.floor((stats.total / GOAL) * 5 + (stats.total > 0 ? 1 : 0)))
+  const battery = Math.min(100, (stats.raw / ENVELOPE) * 100)
 
   return (
-    <div className="xm">
+    <div className="xm xm-has-panel">
       {/* ---------- DÉCOR ---------- */}
       <div className="xm-sky" aria-hidden="true">
         <div className="xm-aurora" />
         <div className="xm-moon" />
         {Array.from({ length: 40 }, (_, i) => (
-          <span key={i} className="xm-flake"
+          <span key={i} className={`xm-flake ${i % 5 === 0 ? 'xm-sim' : ''}`}
             style={{ left: `${(i * 2.5) % 100}%`, fontSize: `${7 + (i % 5) * 4}px`,
               animationDelay: `${(i % 10) * 1.2}s`, animationDuration: `${9 + (i % 6) * 2.5}s`,
               opacity: 0.3 + (i % 4) * 0.17 }}>
-            {i % 3 === 0 ? '❅' : i % 3 === 1 ? '❆' : '•'}
+            {i % 5 === 0 ? '' : i % 3 === 0 ? '❅' : i % 3 === 1 ? '❆' : '•'}
           </span>
         ))}
         <div className="xm-hills" />
@@ -245,9 +311,9 @@ export default function App() {
             <div className="xm-rope" />
             <div className="xm-sleigh" ref={sleighRef}>
               <div className="xm-sleigh-body">
-                <span className="xm-sleigh-gift xm-g1">🎁</span>
+                <span className="xm-sleigh-gift xm-g1">📱</span>
                 <span className="xm-sleigh-gift xm-g2">🎁</span>
-                <span className="xm-sleigh-gift xm-g3">🎀</span>
+                <span className="xm-sleigh-gift xm-g3">🎧</span>
                 <span className="xm-sleigh-name">RENKI CONNECTED</span>
               </div>
               <div className="xm-sleigh-curl" />
@@ -277,23 +343,51 @@ export default function App() {
 
       {/* ---------- EN-TÊTE ---------- */}
       <header className="xm-header">
-        <div className="xm-ribbon">🎄 Noël 2026 🎄</div>
+        <div className="xm-ribbon">🎄 Noël 2026 · Challenge Lignes 📱</div>
         <h1 className="xm-title">Calendrier de l'Avent</h1>
         <div className="xm-prize">
           <span className="xm-prize-ico">🎟️</span>
-          <span className="xm-prize-txt">Jusqu'à <b className="xm-prize-num">{TOTAL_PRIZE}€</b> de chèques cadeaux à récupérer</span>
+          <span className="xm-prize-txt">Jusqu'à <b className="xm-prize-num">{ENVELOPE} €</b> de chèques cadeaux à récupérer</span>
           <span className="xm-prize-shine" />
         </div>
-        <div className="xm-sat">
-          ⭐ 4 samedis spéciaux <b>Meilleur Vendeur</b> ·
-          {SATURDAYS.map(d => (
-            <span key={d} className={`xm-sat-pill ${d === todayNum ? 'xm-sat-live' : ''}`}>{d} déc.</span>
-          ))}
+
+        <div className="hud">
+          <div className="hud-card hud-net">
+            <div className="hud-top">
+              <span className="hud-bars" aria-hidden="true">
+                {[1, 2, 3, 4, 5].map(i => <i key={i} className={i <= bars ? 'on' : ''} style={{ height: `${30 + i * 14}%` }} />)}
+              </span>
+              <span className="hud-5g">5G</span>
+            </div>
+            <div className="hud-big"><b>{stats.total}</b><small> / {GOAL}</small></div>
+            <div className="hud-lbl">lignes de l’équipe</div>
+            <div className="hud-prog"><i style={{ width: `${Math.min(100, (stats.total / GOAL) * 100)}%` }} /></div>
+          </div>
+          <div className="hud-card hud-tier">
+            <div className="hud-top"><span className="hud-chip">PALIER</span></div>
+            <div className="hud-big"><b>×{stats.nextMult}</b></div>
+            <div className="hud-lbl">{stats.toNextTier > 0 ? `prochain palier dans ${stats.toNextTier} ligne${stats.toNextTier > 1 ? 's' : ''}` : 'palier maximum 🔥'}</div>
+            <div className="hud-tiers">{TIERS.map(t => <span key={t.x} className={t.x === stats.nextMult ? 'on' : ''}>×{t.x}</span>)}</div>
+          </div>
+          <div className="hud-card hud-bat">
+            <div className="hud-top">
+              <span className="hud-battery" aria-hidden="true"><i style={{ width: `${battery}%` }} /></span>
+              <span className="hud-pct">{Math.round(battery)}%</span>
+            </div>
+            <div className="hud-big"><b>{eur(stats.paid)}</b></div>
+            <div className="hud-lbl">gagnés sur {ENVELOPE} €</div>
+          </div>
         </div>
-        <div className="xm-counter">
-          <span className="xm-counter-num">{count}</span>
-          <span className="xm-counter-lbl">case{count > 1 ? 's' : ''} ouverte{count > 1 ? 's' : ''} sur {DAYS}</span>
-        </div>
+
+        {todayNum > 0 && todayNum <= LAUNCH_END && (
+          <div className="xm-launch">🚀 Semaine de lancement : le <b>14,99 € 350 Go Monde compte ×2</b> jusqu’au dimanche {LAUNCH_END} décembre</div>
+        )}
+        {nextLocked && (
+          <div className="xm-counter">
+            <span className="xm-counter-ico">⏰</span>
+            <span className="xm-counter-lbl">Prochaine case : <b>{DAY_LONG[dateOf(nextLocked).getDay()]} {nextLocked}</b> à 9h00 · dans {countdown(unlockAt(nextLocked) - now)}</span>
+          </div>
+        )}
       </header>
 
       {/* ---------- CALENDRIER ---------- */}
@@ -308,15 +402,14 @@ export default function App() {
             {Array.from({ length: FIRST_OFFSET }, (_, i) => <span key={`a${i}`} className="cd-empty">❄</span>)}
             {Array.from({ length: DAYS }, (_, i) => {
               const n = i + 1
-              const locked = n === XMAS_DAY && !xmasUnlocked
+              const locked = !isUnlocked(n, now)
               const isOpen = opened.includes(n) && !locked
-              const isSat = SATURDAYS.includes(n)
               return (
                 <button key={n}
                   data-day={n}
                   className={`cd cd-${themeOf(n)} ${isOpen ? 'cd-open' : ''} ${locked ? 'cd-locked' : ''} ${shake === n ? 'cd-shake' : ''} ${n === todayNum ? 'cd-today' : ''} ${burst === n ? 'cd-burst' : ''}`}
                   onClick={e => openDoor(n, e)}
-                  aria-label={`${DAY_LONG[dateOf(n).getDay()]} ${n} décembre${isSat ? ' — samedi spécial Meilleur Vendeur' : ''}${isOpen ? ' (ouverte)' : ''}`}>
+                  aria-label={`${DAY_LONG[dateOf(n).getDay()]} ${n} décembre${locked ? ' (s’ouvre à 9h00)' : isOpen ? ' (ouverte)' : ''}`}>
                   <span className="cd-inner">
                     <span className="cd-glow" />
                     <span className="cd-mini">{n}</span>
@@ -325,7 +418,6 @@ export default function App() {
                   <span className="cd-leaf cd-leaf-l"><span className="cd-face" /></span>
                   <span className="cd-leaf cd-leaf-r"><span className="cd-face" /></span>
                   <span className="cd-tag"><span className="cd-num">{n}</span></span>
-                  {isSat && <span className="cd-badge">⭐</span>}
                   {locked && <span className="cd-lock">🔒</span>}
                   {burst === n && (
                     <span className="cd-confetti" aria-hidden="true">
@@ -338,14 +430,12 @@ export default function App() {
               )
             })}
             {Array.from({ length: TRAILING }, (_, i) => <span key={`z${i}`} className="cd-empty">❄</span>)}
-            {/* ouvreurs : tirent sur la porte du 1er et du 31 */}
             <div className="sm-slot sm-slot-first" aria-hidden="true"><Snowman name={names[0]} kind="open" c={0} style={{ '--dir': 1 }} /></div>
             <div className="sm-slot sm-slot-last" aria-hidden="true"><Snowman name={names[1]} kind="open" c={1} style={{ '--dir': -1, animationDelay: '-2.2s' }} /></div>
           </div>
-          {/* grimpeurs sur les bords du calendrier + un qui salue sur le dessus */}
           <Snowman name={names[2]} kind="climb" c={2} className="sm-climb-l" />
           <Snowman name={names[3]} kind="climb" c={3} className="sm-climb-r" />
-          <Snowman name={names[4]} kind="wave" c={4} className="sm-top-wave" />
+          <Snowman name={names[4]} kind="wave" c={4} className="sm-top-wave" phone />
         </div>
 
         {/* ---------- SCÈNE DES BONSHOMMES DE NEIGE ---------- */}
@@ -356,32 +446,46 @@ export default function App() {
           <span className="sb-path sb-path-1"><span className="sb-x"><i className="snowball" /></span></span>
           <span className="sb-path sb-path-2"><span className="sb-x"><i className="snowball" /></span></span>
           <span className="sb-splash sb-splash-b" /><span className="sb-splash sb-splash-a" />
-          <Snowman name={names[7]} kind="wave" c={1} className="sm-pos-w" />
+          <Snowman name={names[7]} kind="wave" c={1} className="sm-pos-w" phone />
           <Snowman name={names[8]} kind="build" c={2} className="sm-pos-build" />
           <div className="mini-sm">
             <span className="mini-b1" /><span className="mini-b2" /><span className="mini-b3"><i /></span>
             <span className="mini-poof" />
           </div>
         </div>
+
+        <Rules />
+        <Leaderboard stats={stats} />
       </main>
+
+      <SalesPanel stats={stats} sales={sales} isAdmin={isAdmin} todayNum={todayNum} now={now} onChange={changeLine} />
+
       {toast && <div className="xm-toast" role="status">{toast}</div>}
+      <div className="xm-notifs" aria-live="polite">
+        {notifs.map(n => (
+          <div key={n.id} className={`xm-notif xm-notif-${n.c}`}>
+            <span className="xm-notif-app">📲</span>
+            <span className="xm-notif-body"><b>{n.who}</b><small>{n.txt}</small></span>
+          </div>
+        ))}
+      </div>
 
       <footer className="xm-footer">
         <button className="xm-reset" onClick={() => setConfirmReset(true)}>↺ Tout refermer</button>
         <span className="xm-status">
           {!isConfigured ? '📴 Local' : syncErr ? `⚠️ ${errCode}` : online ? '🟢 Partagé en direct' : '🟡 Connexion…'}
         </span>
-        <span className="xm-version">{APP_VERSION}</span>
+        <span className="xm-version">{APP_VERSION}{isAdmin ? ' · ✏️ saisie' : ''}</span>
       </footer>
 
-      {unbox && <Unbox key={unbox.k} data={unbox} onClose={() => setUnbox(null)} />}
+      {unbox && <Unbox key={unbox.k} data={unbox} stats={stats} onClose={() => setUnbox(null)} />}
 
       {confirmReset && (
         <div className="xm-modal" onClick={() => setConfirmReset(false)}>
           <div className="xm-card" onClick={e => e.stopPropagation()}>
             <div className="xm-card-gift">🧹</div>
             <div className="xm-card-day">Tout refermer&nbsp;?</div>
-            <div className="xm-card-txt">Les {DAYS} cases seront refermées <b>sur ce navigateur uniquement</b>. Les autres ne sont pas touchés.</div>
+            <div className="xm-card-txt">Les {DAYS} cases seront refermées <b>sur ce navigateur uniquement</b>. Les autres ne sont pas touchés, et les lignes ne sont pas effacées.</div>
             <div className="xm-card-actions">
               <button className="xm-card-btn xm-ghost" onClick={() => setConfirmReset(false)}>Annuler</button>
               <button className="xm-card-btn" onClick={doReset}>Oui, refermer</button>
@@ -393,12 +497,110 @@ export default function App() {
   )
 }
 
-/* ---------- Scène 3D : le cadeau sort de la case, arrive, tremble, s'ouvre ---------- */
-function Unbox({ data, onClose }) {
+/* ---------- Règles du challenge ---------- */
+function Rules() {
+  return (
+    <details className="rules">
+      <summary>📜 Règles du challenge</summary>
+      <ul>
+        <li><b>Objectif du mois : {GOAL} lignes mobiles</b> en équipe · {ENVELOPE} € de chèques cadeaux.</li>
+        <li>Forfaits éligibles : <b>9,99 € 200 Go</b> et <b>12,99 € 300 Go</b> = 1 € la ligne · <b>14,99 € 350 Go Monde</b> = 2 € la ligne. Le <s>6,99 €</s> est exclu.</li>
+        <li>La valeur de chaque ligne est <b>multipliée par le palier atteint par l’équipe</b> : ×2 jusqu’à 100 lignes, ×4 de 101 à 200, ×5 de 201 à 300, ×6 de 301 à 350.</li>
+        <li>Semaine de lancement (jusqu’au dim. {LAUNCH_END} déc.) : le <b>14,99 € compte ×2</b>, boosts compris.</li>
+        <li>Chaque case s’ouvre <b>le jour J à 9h00</b> : objectif du jour, boost du jour et valeur de la ligne.</li>
+        <li>On monte ensemble, mais chacun garde <b>ses propres gains</b>. Si le total dépasse {ENVELOPE} €, les gains sont ajustés au prorata.</li>
+        <li>Fermé le 25 décembre : la case s’ouvre toute seule avec la surprise de Noël 🎅</li>
+      </ul>
+    </details>
+  )
+}
+
+/* ---------- Classement (visible par tous) ---------- */
+function Leaderboard({ stats }) {
+  const medals = ['🥇', '🥈', '🥉']
+  return (
+    <section className="lb">
+      <h2 className="lb-title">🏆 Classement</h2>
+      <ol className="lb-list">
+        {stats.ranking.map((p, i) => (
+          <li key={p.name} className={`lb-row ${i < 3 && p.lines > 0 ? 'lb-top' : ''}`}>
+            <span className="lb-rank">{p.lines > 0 && medals[i] ? medals[i] : i + 1}</span>
+            <span className="lb-name">{p.name}</span>
+            <span className="lb-lines">{p.lines} <small>ligne{p.lines > 1 ? 's' : ''}</small></span>
+            <span className="lb-gain">{eur(p.gain)}</span>
+          </li>
+        ))}
+      </ol>
+      {stats.scale < 1 && <div className="lb-note">Gains ajustés au prorata pour rester dans l’enveloppe de {ENVELOPE} €.</div>}
+    </section>
+  )
+}
+
+/* ---------- Panneau latéral PC : saisie des forfaits par vendeur ---------- */
+function SalesPanel({ stats, sales, isAdmin, todayNum, now, onChange }) {
+  const defaultDay = todayNum || (now < Date.UTC(YEAR, MONTH, 1) ? 1 : DAYS)
+  const [day, setDay] = useState(defaultDay)
+  useEffect(() => { if (todayNum) setDay(todayNum) }, [todayNum])
+  const dd = stats.days[day]
+  const launch = isLaunch(day)
+  return (
+    <aside className={`sp ${isAdmin ? 'sp-admin' : ''}`}>
+      <div className="sp-head">
+        <div className="sp-title">{isAdmin ? '✏️ Saisie des lignes' : '📊 Lignes par vendeur'}</div>
+        <div className="sp-day">
+          <button onClick={() => setDay(d => Math.max(1, d - 1))} aria-label="Jour précédent">‹</button>
+          <select value={day} onChange={e => setDay(Number(e.target.value))}>
+            {Array.from({ length: DAYS }, (_, i) => i + 1).map(n => (
+              <option key={n} value={n}>{DAY_LONG[dateOf(n).getDay()]} {n} déc.{n === todayNum ? ' (aujourd’hui)' : ''}</option>
+            ))}
+          </select>
+          <button onClick={() => setDay(d => Math.min(DAYS, d + 1))} aria-label="Jour suivant">›</button>
+        </div>
+        <div className="sp-sum">
+          <span>Jour : <b>{dd.L}</b> / {dd.obj || '—'}{dd.reached ? ' ✅' : ''}</span>
+          <span>Mois : <b>{stats.total}</b> / {GOAL}</span>
+          <span>Palier ×{Number.isInteger(dd.m) ? dd.m : dd.m.toFixed(1)}{launch ? ' · 14,99 ×2' : ''}</span>
+        </div>
+      </div>
+      <div className="sp-cols">
+        <span>Vendeur</span>
+        {PLANS.map(p => <span key={p.k} className={`sp-plan sp-plan-${p.k}`}>{p.price}<small>{p.data}</small></span>)}
+        <span>Mois</span>
+      </div>
+      <div className="sp-list">
+        {TEAM.map(name => {
+          const r = rowOf(sales, day, name)
+          const p = stats.per[name]
+          return (
+            <div key={name} className={`sp-row ${r.a + r.b + r.c > 0 ? 'sp-row-on' : ''}`}>
+              <span className="sp-name">{name}</span>
+              {PLANS.map(pl => (
+                <span key={pl.k} className={`sp-cell sp-plan-${pl.k}`}>
+                  {isAdmin && <button className="sp-btn" onClick={() => onChange(day, name, pl.k, -1)} disabled={!r[pl.k]} aria-label={`Retirer une ligne ${pl.price} à ${name}`}>−</button>}
+                  <b>{r[pl.k]}</b>
+                  {isAdmin && <button className="sp-btn sp-plus" onClick={() => onChange(day, name, pl.k, 1)} aria-label={`Ajouter une ligne ${pl.price} à ${name}`}>+</button>}
+                </span>
+              ))}
+              <span className="sp-month"><b>{p.lines}</b><small>{eur(p.gain)}</small></span>
+            </div>
+          )
+        })}
+      </div>
+      <div className="sp-foot">6,99 € exclu · gains estimés en direct{stats.scale < 1 ? ' · prorata appliqué' : ''}</div>
+    </aside>
+  )
+}
+
+/* ---------- Scène 3D : la boîte arrive, s'ouvre, le smartphone sort avec l'objectif du jour ---------- */
+function Unbox({ data, stats, onClose }) {
   const { n, fx, fy } = data
   const d = dateOf(n)
   const isSat = SATURDAYS.includes(n)
   const special = SPECIAL[n]
+  const boost = boostOf(n)
+  const dd = stats.days[n]
+  const launch = isLaunch(n)
+  const lineVal = dd.L ? dd.m : stats.days[n - 1] ? multAt0(stats.days[n - 1].cumAfter) : 2
   const [canClose, setCanClose] = useState(false)
   useEffect(() => { const t = setTimeout(() => setCanClose(true), 1900); return () => clearTimeout(t) }, [])
 
@@ -415,9 +617,10 @@ function Unbox({ data, onClose }) {
       dl: `${rnd(i, 6) * 0.18}s`,
     }))
   }, [])
+  const fmtM = v => (Number.isInteger(v) ? v : v.toFixed(1))
 
   return (
-    <div className={`ub ub-${themeOf(n)}`} onClick={() => canClose && onClose()}
+    <div className={`ub ub-${isSat ? 'sat' : themeOf(n)}`} onClick={() => canClose && onClose()}
       style={{ '--fx': `${fx}px`, '--fy': `${fy}px` }} role="dialog" aria-label={`Case du ${n} décembre`}>
       <div className="ub-rays" />
       <div className="ub-flash" />
@@ -446,28 +649,47 @@ function Unbox({ data, onClose }) {
           <i key={i} style={{ '--a': p.a, '--d': p.d, '--w': p.w, '--h': p.h, '--br': p.br, '--pc': p.pc, '--spin': p.spin, '--dl': p.dl }} />
         ))}
       </div>
-      <div className="ub-prize">{emojiOf(n)}</div>
+
+      {/* Le smartphone qui sort de la boîte */}
+      <div className="ub-phone" aria-hidden="true">
+        <div className="ub-phone-body">
+          <span className="ub-phone-island" />
+          <div className="ub-phone-screen">
+            <div className="ub-ps-status"><span>9:00</span><span>5G ▮▮▮</span></div>
+            <div className="ub-ps-ico">{n === XMAS_DAY ? '🎅' : boost?.ico || emojiOf(n)}</div>
+            {n === XMAS_DAY ? (
+              <div className="ub-ps-big">Joyeux Noël</div>
+            ) : (
+              <>
+                <div className="ub-ps-lbl">Objectif du jour</div>
+                <div className="ub-ps-big">{dd.obj}<small> lignes</small></div>
+                <div className="ub-ps-bar"><i style={{ width: `${dd.obj ? Math.min(100, (dd.L / dd.obj) * 100) : 0}%` }} /></div>
+              </>
+            )}
+          </div>
+          <span className="ub-phone-glare" />
+        </div>
+      </div>
+
       <div className="ub-text" onClick={e => e.stopPropagation()}>
         <div className="ub-date">{DAY_LONG[d.getDay()]} {n} décembre</div>
-        {isSat ? (
-          <>
-            <div className="ub-satbadge">👑 MEILLEUR VENDEUR</div>
-            <div className="ub-msg">Samedi spécial — donne tout aujourd'hui&nbsp;! ⭐</div>
-          </>
-        ) : n === XMAS_DAY ? (
+        {n === XMAS_DAY ? (
           <>
             <div className="ub-title">{XMAS_SURPRISE.title}</div>
             <div className="ub-msg">{XMAS_SURPRISE.msg}</div>
           </>
-        ) : special ? (
-          <>
-            <div className="ub-title">{special}</div>
-            <div className="ub-msg">{n === 31 ? 'Merci pour cette année incroyable 🥂' : 'Belles fêtes à toute l’équipe 🎄'}</div>
-          </>
         ) : (
           <>
-            <div className="ub-title">Case {n} ouverte&nbsp;!</div>
-            <div className="ub-msg">Joyeux Noël 🎄</div>
+            {isSat ? <div className="ub-satbadge">💰 ENVELOPPE SURPRISE · {ENV_TOP + ENV_TEAM} €</div>
+              : <div className="ub-title">{special || `${boost?.ico || ''} ${boost?.name || 'Case ouverte !'}`}</div>}
+            <div className="ub-boost">{boost?.txt}{launch && boost && (boost.t === 'c' || boost.t === 'line') ? ' · ×2 sur le 14,99 €' : ''}</div>
+            <div className="ub-info">
+              <div><span>🎯 Objectif</span><b>{dd.L} / {dd.obj} lignes{dd.reached ? ' ✅' : ''}</b></div>
+              <div><span>📱 Ligne 200 / 300 Go</span><b>{eur(1 * lineVal)}</b></div>
+              <div><span>🌍 Ligne 350 Go Monde</span><b>{eur(2 * lineVal * (launch ? 2 : 1))}</b></div>
+              <div><span>💶 Gain du jour</span><b>{eur(dd.gain * stats.scale)}</b></div>
+            </div>
+            <div className="ub-mini">Palier ×{fmtM(lineVal)} · {stats.total} / {GOAL} lignes</div>
           </>
         )}
         <button className="ub-btn" onClick={onClose}>Fermer</button>
@@ -476,15 +698,16 @@ function Unbox({ data, onClose }) {
     </div>
   )
 }
+const multAt0 = cum => (cum + 1 <= 100 ? 2 : cum + 1 <= 200 ? 4 : cum + 1 <= 300 ? 5 : 6)
 
 /* Bonhomme de neige 3D (boules ombrées), prénom sur le ventre, animation selon `kind` */
-function Snowman({ name, kind, c = 0, className = '', style }) {
+function Snowman({ name, kind, c = 0, className = '', style, phone }) {
   const col = SM_COLORS[c % SM_COLORS.length]
   return (
     <div className={`sm sm-${kind} ${className}`} style={{ '--hat': col.hat, '--scarf': col.scarf, ...style }}>
       <div className="sm-fig">
         <span className="sm-shadow" />
-        <span className="sm-arm sm-arm-l" />
+        <span className="sm-arm sm-arm-l">{phone && <i className="sm-phone" />}</span>
         <span className="sm-arm sm-arm-r" />
         <span className="sm-bottom"><span className="sm-name">{name}</span></span>
         <span className="sm-mid"><i /><i /></span>
