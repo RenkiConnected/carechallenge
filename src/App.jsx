@@ -7,7 +7,7 @@ import {
   valD, objectiveOf, boostOf, isUnlocked, unlockAt, isLaunch, rowOf, compute, eur,
 } from './challenge'
 
-const APP_VERSION = 'v67 · Noël 2026 · challenge lignes'
+const APP_VERSION = 'v68 · Noël 2026 · challenge lignes'
 const DOC_ID = 'state'
 const LS_KEY = 'advent_2026_v1'
 const LS_IGNORED = 'advent_2026_ignored' // cases refermées sur CE navigateur uniquement
@@ -716,7 +716,59 @@ function SellSheet({ name, stats, sales, isAdmin, todayNum, now, rank, onChange,
           <button className="ss-done" onClick={onClose}>C’est noté ✓</button>
         </div>
         {!isAdmin && <button className="ss-past" onClick={() => onAskCode()}>🔒 Corriger la veille ou un autre jour</button>}
+        <SellerDetail name={name} stats={stats} todayNum={todayNum} isAdmin={isAdmin} current={day} onPick={setDay} />
       </div>
+    </div>
+  )
+}
+
+/* ---------- Détail des ventes d'un vendeur, jour par jour ---------- */
+const DETAIL_KEYS = [
+  { k: 'a', lbl: '9,99 €', cls: 'a' }, { k: 'b', lbl: '12,99 €', cls: 'b' }, { k: 'c', lbl: '14,99 €', cls: 'c' },
+  { k: 'd', lbl: '19,99 € 📱', cls: 'd' }, { k: 'g', lbl: '⭐ avis', cls: 'g' }, { k: 'p', lbl: 'tél.', cls: 'p' }, { k: 'x', lbl: 'access.', cls: 'x' },
+]
+function SellerDetail({ name, stats, todayNum, isAdmin, current, onPick }) {
+  const last = todayNum || DAYS
+  const days = []
+  for (let d = last; d >= 1; d--) {
+    const r = stats.days[d]?.rows?.[name]
+    if (r && DETAIL_KEYS.some(x => r[x.k] > 0)) days.push([d, r, stats.days[d]])
+  }
+  const p = stats.per[name]
+  return (
+    <div className="sd">
+      <div className="sd-title">📋 Détail de ses ventes</div>
+      {days.length === 0 ? <div className="sd-empty">Aucune vente enregistrée pour l’instant.</div> : (
+        <>
+          <div className="sd-chips sd-total">
+            <span className="sd-tag">Total du mois</span>
+            {DETAIL_KEYS.filter(x => p[x.k] > 0).map(x => <span key={x.k} className={`sd-chip sd-${x.cls}`}><b>{p[x.k]}</b> × {x.lbl}</span>)}
+            <span className="sd-sum">{eur(p.gain)}</span>
+          </div>
+          <ul className="sd-list">
+            {days.map(([d, r, dd]) => {
+              const can = isAdmin || d === todayNum
+              return (
+                <li key={d} className={`sd-day ${d === current ? 'on' : ''} ${can ? 'sd-can' : ''}`} onClick={can ? () => onPick(d) : undefined}>
+                  <div className="sd-date">
+                    <b>{DAY_LONG[dateOf(d).getDay()].slice(0, 3)}. {d} déc.</b>
+                    {d === todayNum && <em>aujourd’hui</em>}
+                    {dd.avis && <em className="sd-avis">jour avis</em>}
+                  </div>
+                  <div className="sd-chips">
+                    {DETAIL_KEYS.filter(x => r[x.k] > 0).map(x => <span key={x.k} className={`sd-chip sd-${x.cls}`}><b>{r[x.k]}</b> × {x.lbl}</span>)}
+                  </div>
+                  <div className="sd-gain">
+                    {eur((r.lineG + r.bonusG) * stats.scale)}
+                    {r.topG > 0 && <small>🏆 +{eur(r.topG * stats.scale)}</small>}
+                    {dd.live && dd.winners.includes(name) && <small>🏆 en tête</small>}
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+        </>
+      )}
     </div>
   )
 }

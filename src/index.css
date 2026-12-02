@@ -1259,3 +1259,34 @@ body.xm-noscroll{ overflow:hidden; }
 /* ===== v67 : plus de panneau latéral, la saisie se fait en touchant le prénom ===== */
 .sp{ display:none !important; }
 .xm-modal{ z-index:120; }
+
+/* ===== v68 : détail des ventes dans la fiche vendeur ===== */
+.sd{ margin-top:16px; padding-top:14px; border-top:1px solid rgba(255,255,255,.1); }
+.sd-title{ font-weight:800; font-size:.95rem; margin-bottom:8px; }
+.sd-empty{ font-size:.8rem; color:#a9c2e6; padding:6px 0; }
+.sd-chips{ display:flex; flex-wrap:wrap; gap:5px; align-items:center; min-width:0; }
+.sd-total{ padding:9px 10px; border-radius:12px; background:rgba(124,240,176,.08); border:1px solid rgba(124,240,176,.25); margin-bottom:8px; }
+.sd-tag{ font-size:.72rem; font-weight:800; color:#7cf0b0; margin-right:2px; }
+.sd-sum{ margin-left:auto; font-weight:900; color:#7cf0b0; }
+.sd-chip{ display:inline-flex; align-items:center; gap:3px; padding:3px 8px; border-radius:999px; font-size:.74rem; white-space:nowrap;
+  background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.14); color:#e8f1ff; }
+.sd-chip b{ font-weight:900; }
+.sd-a{ border-color:rgba(47,191,113,.6); } .sd-b{ border-color:rgba(255,122,89,.6); } .sd-c{ border-color:rgba(108,200,255,.6); }
+.sd-d{ border-color:rgba(167,134,255,.7); } .sd-g{ border-color:rgba(255,210,74,.7); } .sd-p{ border-color:rgba(255,122,182,.6); } .sd-x{ border-color:rgba(255,210,74,.5); }
+.sd-list{ list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:6px; }
+.sd-day{ display:grid; grid-template-columns:92px 1fr auto; gap:8px; align-items:center; padding:8px 10px; border-radius:12px;
+  background:rgba(255,255,255,.05); border:1px solid transparent; }
+.sd-day.sd-can{ cursor:pointer; }
+.sd-day.sd-can:hover{ background:rgba(120,170,255,.12); }
+.sd-day.on{ border-color:rgba(255,210,74,.6); background:rgba(255,210,74,.08); }
+.sd-date{ display:flex; flex-direction:column; line-height:1.2; }
+.sd-date b{ font-size:.8rem; text-transform:capitalize; }
+.sd-date em{ font-style:normal; font-size:.64rem; color:#7cf0b0; }
+.sd-date .sd-avis{ color:#ffd24a; }
+.sd-gain{ text-align:right; font-weight:900; font-size:.85rem; color:#7cf0b0; display:flex; flex-direction:column; white-space:nowrap; }
+.sd-gain small{ font-size:.64rem; color:#ffd24a; font-weight:700; }
+@media (max-width:420px){
+  .sd-day{ grid-template-columns:1fr auto; }
+  .sd-day .sd-chips{ grid-column:1 / -1; grid-row:2; }
+  .sd-date{ flex-direction:row; gap:6px; align-items:baseline; }
+}
