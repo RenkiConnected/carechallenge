@@ -7,7 +7,7 @@ import {
   valD, objectiveOf, boostOf, isUnlocked, unlockAt, isLaunch, rowOf, compute, eur,
 } from './challenge'
 
-const APP_VERSION = 'v65 · Noël 2026 · challenge lignes'
+const APP_VERSION = 'v66 · Noël 2026 · challenge lignes'
 const DOC_ID = 'state'
 const LS_KEY = 'advent_2026_v1'
 const LS_IGNORED = 'advent_2026_ignored' // cases refermées sur CE navigateur uniquement
@@ -555,8 +555,8 @@ function Rules() {
         <li><b>Objectif du mois : {GOAL} lignes mobiles</b> en équipe · {ENVELOPE} € de chèques cadeaux.</li>
         <li>Forfaits éligibles : <b>9,99 € 200 Go</b>, <b>12,99 € 300 Go</b>, <b>14,99 € 350 Go Monde</b> et <b>19,99 € 250 Go avec smartphone</b>. Le <s>6,99 €</s> est exclu.</li>
         <li>Ce que rapporte une ligne selon les lignes déjà faites par l’équipe :
-          <table className="rules-t"><thead><tr><th>Lignes équipe</th><th>200 / 300 Go</th><th>250 Go + smartphone</th><th>350 Go Monde</th></tr></thead>
-            <tbody>{TIERS.map(t => <tr key={t.ab}><td>{Number.isFinite(t.to) ? `${t.from} à ${t.to}` : `${t.from} et +`}</td><td>{t.ab} €</td><td>{eur(valD(t))}</td><td>{t.c} €</td></tr>)}</tbody></table>
+          <table className="rules-t"><thead><tr><th>Lignes équipe</th><th>9,99 · 12,99 · 19,99 €</th><th>14,99 € 350 Go Monde</th></tr></thead>
+            <tbody>{TIERS.map(t => <tr key={t.ab}><td>{Number.isFinite(t.to) ? `${t.from} à ${t.to}` : `${t.from} et +`}</td><td>{t.ab} €</td><td>{t.c} €</td></tr>)}</tbody></table>
         </li>
         <li>Semaine de lancement (jusqu’au dim. {LAUNCH_END} déc.) : le <b>14,99 € compte double</b>.</li>
         <li>🏆 Chaque jour, <b>+{TOP_DAY} € au meilleur vendeur de la journée</b> (partagés en cas d’égalité).</li>
@@ -828,7 +828,7 @@ function SalesPanel({ stats, sales, isAdmin, todayNum, now, onChange }) {
   // téléphones / accessoires : colonnes visibles seulement une fois la surprise dévoilée, sur les jours concernés
   const extras = EXTRAS.filter(e => e.on(day) && isUnlocked(e.reveal, now))
   const plans = plansOf(day, now)
-  const cols = `1fr repeat(${plans.length + extras.length},${extras.length ? 60 : 72}px) 62px`
+  const cols = `repeat(${plans.length + extras.length},minmax(0,1fr)) 54px`
   const editable = (todayNum > 0 && day === todayNum) || (isAdmin && day <= (todayNum || DAYS))
   return (
     <aside className="sp">
@@ -851,7 +851,6 @@ function SalesPanel({ stats, sales, isAdmin, todayNum, now, onChange }) {
         </div>
       </div>
       <div className="sp-cols" style={{ gridTemplateColumns: cols }}>
-        <span>Vendeur</span>
         {[...plans, ...extras].map(p => <span key={p.k} className={`sp-plan sp-plan-${p.k}`}>{p.ico ? `${p.ico} ` : ''}{p.price}<small>{p.data}</small></span>)}
         <span>Mois</span>
       </div>

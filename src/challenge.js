@@ -18,8 +18,8 @@ export const PLANS = [
   { k: 'c', price: '14,99 €', data: '350 Go Monde', base: 2 },
   { k: 'd', price: '19,99 €', data: '250 Go + smartphone', base: 1 },
 ]
-// Forfait avec smartphone : rémunéré entre le 12,99 € et le 14,99 €
-export const valD = t => (t.ab + t.c) / 2
+// Forfait avec smartphone : même rémunération que le 9,99 € / 12,99 €
+export const valD = t => t.ab
 
 // Semaine de lancement : jusqu'au dimanche 6 décembre, le 14,99 € vaut double.
 export const LAUNCH_END = 6

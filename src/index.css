@@ -1243,3 +1243,15 @@ body.xm-noscroll{ overflow:hidden; }
 .ss-sim-d{ --c1:#a786ff; --c2:#4b2bb8; }
 .sp-plan-d .sp-plus{ background:linear-gradient(135deg,#a786ff,#6a3dff); }
 .xm-notif-d .xm-notif-app{ background:linear-gradient(135deg,#a786ff,#4b2bb8); }
+
+/* ===== v66 : panneau de saisie PC lisible (prénom au-dessus des boutons) ===== */
+@media (min-width:1100px){
+  .xm-has-panel{ padding-right:calc(450px + env(safe-area-inset-right)); }
+  .sp{ width:440px; }
+}
+.sp-cols, .sp-row{ gap:4px; }
+.sp-row{ row-gap:2px; padding:6px 6px; }
+.sp-row .sp-name{ grid-column:1 / -1; font-size:.88rem; padding-left:2px; }
+.sp-cell{ gap:2px; min-width:0; }
+.sp-cell b{ min-width:14px; font-size:.9rem; }
+.sp-btn{ width:21px; height:21px; flex:none; font-size:.85rem; padding:0; }
