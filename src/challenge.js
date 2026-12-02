@@ -111,8 +111,8 @@ export function compute(sales, liveDay = 0) {
       const lineG = (r.a + r.b) * vab + r.c * vc
       const live = d === liveDay
       const isWin = !live && winners.some(w => w.name === r.name)
-      const topG = isWin ? TOP_DAY / winners.length : 0
-      const satG = sat && r.m > 0 ? (isWin ? ENV_TOP / winners.length : 0) + (reached ? ENV_TEAM / sellers.length : 0) : 0
+      const topG = isWin ? Math.ceil(TOP_DAY / winners.length) : 0
+      const satG = sat && r.m > 0 ? (isWin ? Math.ceil(ENV_TOP / winners.length) : 0) + (reached ? ENV_TEAM / sellers.length : 0) : 0
       const phoneG = inPhone(d) ? r.p * pRate : 0
       const accG = inAcc(d) ? r.x * xRate : 0
       const avisG = r.g * gRate
