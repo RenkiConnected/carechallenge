@@ -16,7 +16,10 @@ export const PLANS = [
   { k: 'a', price: '9,99 €', data: '200 Go', base: 1 },
   { k: 'b', price: '12,99 €', data: '300 Go', base: 1 },
   { k: 'c', price: '14,99 €', data: '350 Go Monde', base: 2 },
+  { k: 'd', price: '19,99 €', data: '250 Go + smartphone', base: 1 },
 ]
+// Forfait avec smartphone : rémunéré entre le 12,99 € et le 14,99 €
+export const valD = t => (t.ab + t.c) / 2
 
 // Semaine de lancement : jusqu'au dimanche 6 décembre, le 14,99 € vaut double.
 export const LAUNCH_END = 6
@@ -69,35 +72,36 @@ export const isUnlocked = (d, now = Date.now()) => now >= unlockAt(d)
 const num = v => { const n = Math.floor(Number(v)); return Number.isFinite(n) && n > 0 ? n : 0 }
 export const rowOf = (sales, d, name) => {
   const r = sales?.[d]?.[name] || {}
-  return { a: num(r.a), b: num(r.b), c: num(r.c), p: num(r.p), x: num(r.x), g: num(r.g), t: num(r.t) }
+  return { a: num(r.a), b: num(r.b), c: num(r.c), p: num(r.p), x: num(r.x), g: num(r.g), d: num(r.d), t: num(r.t) }
 }
 
 // Calcul complet du challenge à partir des ventes { [jour]: { [prénom]: { a, b, c, p, x } } }
 // liveDay : journée en cours → le meilleur vendeur n'est connu qu'à la fin, son bonus n'est pas encore compté
 export function compute(sales, liveDay = 0) {
-  const per = Object.fromEntries(TEAM.map(n => [n, { name: n, a: 0, b: 0, c: 0, p: 0, x: 0, g: 0, lines: 0, lineGain: 0, bonusGain: 0, topGain: 0, topDays: 0, satGain: 0, phoneGain: 0, accGain: 0, avisGain: 0, raw: 0, gain: 0 }]))
+  const per = Object.fromEntries(TEAM.map(n => [n, { name: n, a: 0, b: 0, c: 0, p: 0, x: 0, g: 0, d: 0, lines: 0, lineGain: 0, bonusGain: 0, topGain: 0, topDays: 0, satGain: 0, phoneGain: 0, accGain: 0, avisGain: 0, raw: 0, gain: 0 }]))
   const days = {}
   let cum = 0
   let phoneLeft = PHONE.budget, accLeft = ACC.budget
   for (let d = 1; d <= DAYS; d++) {
     const avis = isAvis(d)
     // jour « Avis Google » : les forfaits ne comptent pas (ni gain, ni montée des paliers)
-    const rows = TEAM.map(name => { const r = rowOf(sales, d, name); return avis ? { name, ...r, a: 0, b: 0, c: 0, l: 0, m: r.g } : { name, ...r, g: 0, l: r.a + r.b + r.c, m: r.a + r.b + r.c } })
+    const rows = TEAM.map(name => { const r = rowOf(sales, d, name); return avis ? { name, ...r, a: 0, b: 0, c: 0, d: 0, l: 0, m: r.g } : { name, ...r, g: 0, l: r.a + r.b + r.c + r.d, m: r.a + r.b + r.c + r.d } })
     const L = rows.reduce((s, r) => s + r.l, 0)
     // valeur moyenne d'une ligne sur la plage [cum+1 .. cum+L] (l'ordre exact dans la journée n'est pas connu)
-    let sab = 0, sc = 0
-    for (let k = cum + 1; k <= cum + L; k++) { const t = tierAt(k); sab += t.ab; sc += t.c }
+    let sab = 0, sc = 0, sd = 0
+    for (let k = cum + 1; k <= cum + L; k++) { const t = tierAt(k); sab += t.ab; sc += t.c; sd += valD(t) }
     const t0 = tierAt(cum + 1)
     const vab = L ? sab / L : t0.ab
     const vc = (L ? sc / L : t0.c) * (isLaunch(d) ? 2 : 1)
+    const vd = L ? sd / L : valD(t0)
     const G = avis ? rows.reduce((s, r) => s + r.g, 0) : 0
     const M = avis ? G : L
     const obj = avis ? AVIS.days[d] : objectiveOf(d)
     const reached = obj > 0 && M >= obj
     const maxL = Math.max(0, ...rows.map(r => r.m))
     // meilleur vendeur : le plus de lignes (ou d'avis) ; à nombre égal, le montant global des forfaits départage
-    // (9,99 / 12,99 / 14,99). Partage seulement en cas d'ex æquo parfait (lignes + montant), 3 personnes maximum.
-    const amt = r => r.a * 999 + r.b * 1299 + r.c * 1499
+    // (9,99 < 12,99 < 19,99 smartphone < 14,99). Partage seulement en cas d'ex æquo parfait (lignes + montant), 3 personnes maximum.
+    const amt = r => r.a * 999 + r.b * 1299 + r.d * 1399 + r.c * 1499
     const top = rows.filter(r => r.m === maxL)
     const maxA = Math.max(0, ...top.map(amt))
     const winners = maxL > 0 && d !== CLOSED_DAY
@@ -115,7 +119,7 @@ export function compute(sales, liveDay = 0) {
     let dayGain = 0
     const dayRows = {}
     for (const r of rows) {
-      const lineG = (r.a + r.b) * vab + r.c * vc
+      const lineG = (r.a + r.b) * vab + r.c * vc + r.d * vd
       const live = d === liveDay
       const isWin = !live && winners.some(w => w.name === r.name)
       const topG = isWin ? Math.ceil(TOP_DAY / winners.length) : 0
@@ -125,14 +129,14 @@ export function compute(sales, liveDay = 0) {
       const avisG = r.g * gRate
       const bonusG = topG + satG + phoneG + accG + avisG
       const pp = per[r.name]
-      pp.a += r.a; pp.b += r.b; pp.c += r.c; pp.p += r.p; pp.x += r.x; pp.g += r.g; pp.lines += r.l
+      pp.a += r.a; pp.b += r.b; pp.c += r.c; pp.d += r.d; pp.p += r.p; pp.x += r.x; pp.g += r.g; pp.lines += r.l
       pp.lineGain += lineG; pp.bonusGain += bonusG
       pp.topGain += topG; pp.topDays += isWin ? 1 : 0; pp.satGain += satG; pp.phoneGain += phoneG; pp.accGain += accG; pp.avisGain += avisG
       dayGain += lineG + bonusG
       dayRows[r.name] = { ...r, lineG, bonusG, topG, satG, phoneG, accG, avisG }
     }
     cum += L
-    days[d] = { d, live: d === liveDay, avis, G, M, unit: avis ? 'avis' : 'lignes', avisLeft: avis ? AVIS.days[d] - G * gRate : 0, L, obj, reached, vab, vc, P, X, cumAfter: cum, gain: dayGain, rows: dayRows, winners: winners.map(w => w.name) }
+    days[d] = { d, live: d === liveDay, avis, G, M, unit: avis ? 'avis' : 'lignes', avisLeft: avis ? AVIS.days[d] - G * gRate : 0, L, obj, reached, vab, vc, vd, P, X, cumAfter: cum, gain: dayGain, rows: dayRows, winners: winners.map(w => w.name) }
   }
   let raw = 0
   for (const p of Object.values(per)) { p.raw = p.lineGain + p.bonusGain; raw += p.raw }

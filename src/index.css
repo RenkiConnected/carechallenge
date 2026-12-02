@@ -1238,3 +1238,8 @@ body.xm-noscroll{ overflow:hidden; }
 .sp-plan-g .sp-plus{ background:linear-gradient(135deg,#ffd24a,#e0569b); }
 
 .xm-notif-g .xm-notif-app{ background:linear-gradient(135deg,#ffd24a,#e0569b); }
+
+/* ===== v65 : forfait 19,99 € avec smartphone ===== */
+.ss-sim-d{ --c1:#a786ff; --c2:#4b2bb8; }
+.sp-plan-d .sp-plus{ background:linear-gradient(135deg,#a786ff,#6a3dff); }
+.xm-notif-d .xm-notif-app{ background:linear-gradient(135deg,#a786ff,#4b2bb8); }

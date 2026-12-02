@@ -4,10 +4,10 @@ import { db, isConfigured, doc, setDoc, onSnapshot } from './firebase'
 import {
   YEAR, MONTH, DAYS, ENVELOPE, GOAL, TEAM, PLANS, TIERS, LAUNCH_END, CLOSED_DAY, ENV_TOP, ENV_TEAM,
   TOP_DAY, PHONE, ACC, inPhone, inAcc, tierAt, AVIS, isAvis,
-  objectiveOf, boostOf, isUnlocked, unlockAt, isLaunch, rowOf, compute, eur,
+  valD, objectiveOf, boostOf, isUnlocked, unlockAt, isLaunch, rowOf, compute, eur,
 } from './challenge'
 
-const APP_VERSION = 'v64 · Noël 2026 · challenge lignes'
+const APP_VERSION = 'v65 · Noël 2026 · challenge lignes'
 const DOC_ID = 'state'
 const LS_KEY = 'advent_2026_v1'
 const LS_IGNORED = 'advent_2026_ignored' // cases refermées sur CE navigateur uniquement
@@ -214,7 +214,7 @@ export default function App() {
     const nextRow = { ...cur, [k]: Math.max(0, cur[k] + delta) }
     if (nextRow[k] === cur[k]) return
     // heure à laquelle le vendeur a atteint son total du jour (départage : les 3 premiers à le faire)
-    if (delta > 0 && (isAvis(day) ? k === 'g' : 'abc'.includes(k))) nextRow.t = Date.now()
+    if (delta > 0 && (isAvis(day) ? k === 'g' : 'abcd'.includes(k))) nextRow.t = Date.now()
     const next = { ...salesRef.current, [day]: { ...(salesRef.current[day] || {}), [name]: nextRow } }
     salesRef.current = next
     setSales(next)
@@ -553,10 +553,10 @@ function Rules() {
       <summary>📜 Règles du challenge</summary>
       <ul>
         <li><b>Objectif du mois : {GOAL} lignes mobiles</b> en équipe · {ENVELOPE} € de chèques cadeaux.</li>
-        <li>Forfaits éligibles : <b>9,99 € 200 Go</b>, <b>12,99 € 300 Go</b> et <b>14,99 € 350 Go Monde</b>. Le <s>6,99 €</s> est exclu.</li>
+        <li>Forfaits éligibles : <b>9,99 € 200 Go</b>, <b>12,99 € 300 Go</b>, <b>14,99 € 350 Go Monde</b> et <b>19,99 € 250 Go avec smartphone</b>. Le <s>6,99 €</s> est exclu.</li>
         <li>Ce que rapporte une ligne selon les lignes déjà faites par l’équipe :
-          <table className="rules-t"><thead><tr><th>Lignes équipe</th><th>200 / 300 Go</th><th>350 Go Monde</th></tr></thead>
-            <tbody>{TIERS.map(t => <tr key={t.ab}><td>{Number.isFinite(t.to) ? `${t.from} à ${t.to}` : `${t.from} et +`}</td><td>{t.ab} €</td><td>{t.c} €</td></tr>)}</tbody></table>
+          <table className="rules-t"><thead><tr><th>Lignes équipe</th><th>200 / 300 Go</th><th>250 Go + smartphone</th><th>350 Go Monde</th></tr></thead>
+            <tbody>{TIERS.map(t => <tr key={t.ab}><td>{Number.isFinite(t.to) ? `${t.from} à ${t.to}` : `${t.from} et +`}</td><td>{t.ab} €</td><td>{eur(valD(t))}</td><td>{t.c} €</td></tr>)}</tbody></table>
         </li>
         <li>Semaine de lancement (jusqu’au dim. {LAUNCH_END} déc.) : le <b>14,99 € compte double</b>.</li>
         <li>🏆 Chaque jour, <b>+{TOP_DAY} € au meilleur vendeur de la journée</b> (partagés en cas d’égalité).</li>
@@ -583,7 +583,7 @@ function Leaderboard({ stats, sales, isAdmin, todayNum, now, onChange, onAskCode
       <ol className="lb-list">
         {stats.ranking.map((p, i) => {
           const tr = todayNum ? rowOf(sales, todayNum, p.name) : { a: 0, b: 0, c: 0, g: 0 }
-          const tl = tr.a + tr.b + tr.c + tr.g
+          const tl = tr.a + tr.b + tr.c + tr.d + tr.g
           return (
             <li key={p.name} className={`lb-row ${i < 3 && p.lines > 0 ? 'lb-top' : ''} ${canSell ? 'lb-tap' : ''}`}
               onClick={canSell ? () => setWho(p.name) : undefined} role={canSell ? 'button' : undefined} tabIndex={canSell ? 0 : undefined}
@@ -625,12 +625,12 @@ function SellSheet({ name, stats, sales, isAdmin, todayNum, now, rank, onChange,
   const me = stats.per[name]
   const plans = plansOf(day, now)
   const unit = dd.avis ? 'avis' : 'ligne'
-  const mine = dd.avis ? r.g : r.a + r.b + r.c
+  const mine = dd.avis ? r.g : r.a + r.b + r.c + r.d
   const extras = EXTRAS.filter(e => e.on(day) && isUnlocked(e.reveal, now))
   const cards = [...plans, ...extras]
   const t = tierAt(stats.total + 1)
   const launch = isLaunch(day)
-  const valueOf = k => k === 'c' ? t.c * (launch ? 2 : 1) : k === 'p' ? PHONE.v : k === 'x' ? ACC.v : k === 'g' ? AVIS.v : t.ab
+  const valueOf = k => k === 'c' ? t.c * (launch ? 2 : 1) : k === 'p' ? PHONE.v : k === 'x' ? ACC.v : k === 'g' ? AVIS.v : k === 'd' ? valD(t) : t.ab
   const pct = dd.obj ? Math.min(100, Math.round(dd.M / dd.obj * 100)) : 0
   const left = Math.max(0, (dd.obj || 0) - dd.M)
   const pl_ = n => n > 1 && unit !== 'avis' ? 's' : ''
@@ -731,7 +731,7 @@ function Recap({ stats, todayNum, onClose }) {
   const people = [...stats.ranking]
   const any = k => people.some(p => p[k] > 0)
   const cols = [
-    { k: 'a', t: '9,99 €', n: true }, { k: 'b', t: '12,99 €', n: true }, { k: 'c', t: '14,99 €', n: true },
+    { k: 'a', t: '9,99 €', n: true }, { k: 'b', t: '12,99 €', n: true }, { k: 'c', t: '14,99 €', n: true }, { k: 'd', t: '19,99 € smartphone', n: true },
     { k: 'lines', t: 'Lignes', n: true, strong: true },
     { k: 'lineGain', t: 'Gains lignes' },
     { k: 'topGain', t: '🏆 Meilleur vendeur', extra: p => p.topDays ? ` (${p.topDays} j)` : '' },
@@ -753,10 +753,10 @@ function Recap({ stats, todayNum, onClose }) {
       const dd = stats.days[d]
       rows.push([`${DAY_LONG[dateOf(d).getDay()]} ${d} déc.${dd.avis ? ' (avis Google)' : ''}`, dd.M, dd.obj || '', dd.reached ? 'oui' : 'non', n2(dd.vab), n2(dd.vc), dd.winners.join(' / '), n2(dd.gain)])
     }
-    rows.push([]); rows.push(['Détail par jour et par vendeur']); rows.push(['Jour', 'Vendeur', '9,99 €', '12,99 €', '14,99 €', 'Tél.', 'Access.', 'Avis Google', 'Gains lignes', 'Bonus', 'Total brut'])
+    rows.push([]); rows.push(['Détail par jour et par vendeur']); rows.push(['Jour', 'Vendeur', '9,99 €', '12,99 €', '14,99 €', '19,99 €', 'Tél.', 'Access.', 'Avis Google', 'Gains lignes', 'Bonus', 'Total brut'])
     for (const d of dayList) for (const r of Object.values(stats.days[d].rows)) {
       if (!(r.l || r.p || r.x || r.g)) continue
-      rows.push([`${d} déc.`, r.name, r.a, r.b, r.c, r.p, r.x, r.g, n2(r.lineG), n2(r.bonusG), n2(r.lineG + r.bonusG)])
+      rows.push([`${d} déc.`, r.name, r.a, r.b, r.c, r.d, r.p, r.x, r.g, n2(r.lineG), n2(r.bonusG), n2(r.lineG + r.bonusG)])
     }
     const csv = '﻿' + rows.map(r => r.map(v => { const t = String(v ?? ''); return /[;"\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t }).join(';')).join('\r\n')
     const a = document.createElement('a')
@@ -860,7 +860,7 @@ function SalesPanel({ stats, sales, isAdmin, todayNum, now, onChange }) {
           const r = rowOf(sales, day, name)
           const p = stats.per[name]
           return (
-            <div key={name} className={`sp-row ${r.a + r.b + r.c + r.g > 0 ? 'sp-row-on' : ''}`} style={{ gridTemplateColumns: cols }}>
+            <div key={name} className={`sp-row ${r.a + r.b + r.c + r.d + r.g > 0 ? 'sp-row-on' : ''}`} style={{ gridTemplateColumns: cols }}>
               <span className="sp-name">{dd.winners.includes(name) ? '🏆 ' : ''}{name}</span>
               {[...plans, ...extras].map(pl => (
                 <span key={pl.k} className={`sp-cell sp-plan-${pl.k}`}>
@@ -987,6 +987,7 @@ function Unbox({ data, stats, onClose }) {
               </> : <>
                 <div><span>📶 Ligne 200 / 300 Go</span><b>{eur(vab)}</b></div>
                 <div><span>🌍 Ligne 350 Go Monde</span><b>{eur(vc)}{launch ? ' (×2)' : ''}</b></div>
+                <div><span>📱 Ligne 19,99 € + smartphone</span><b>{eur(dd.L ? dd.vd : valD(tv))}</b></div>
               </>}
               <div><span>💶 Gagné aujourd’hui</span><b>{eur(dd.gain * stats.scale)}</b></div>
             </div>
