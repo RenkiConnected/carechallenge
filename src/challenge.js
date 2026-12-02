@@ -68,7 +68,7 @@ export const rowOf = (sales, d, name) => {
 
 // Calcul complet du challenge à partir des ventes { [jour]: { [prénom]: { a, b, c, p, x } } }
 export function compute(sales) {
-  const per = Object.fromEntries(TEAM.map(n => [n, { name: n, a: 0, b: 0, c: 0, p: 0, x: 0, lines: 0, lineGain: 0, bonusGain: 0, raw: 0, gain: 0 }]))
+  const per = Object.fromEntries(TEAM.map(n => [n, { name: n, a: 0, b: 0, c: 0, p: 0, x: 0, lines: 0, lineGain: 0, bonusGain: 0, topGain: 0, topDays: 0, satGain: 0, phoneGain: 0, accGain: 0, raw: 0, gain: 0 }]))
   const days = {}
   let cum = 0
   let phoneLeft = PHONE.budget, accLeft = ACC.budget
@@ -98,15 +98,17 @@ export function compute(sales) {
     for (const r of rows) {
       const lineG = (r.a + r.b) * vab + r.c * vc
       const isWin = winners.some(w => w.name === r.name)
-      let bonusG = isWin ? TOP_DAY / winners.length : 0
-      if (sat && r.l > 0) bonusG += (isWin ? ENV_TOP / winners.length : 0) + (reached ? ENV_TEAM / sellers.length : 0)
-      if (inPhone(d)) bonusG += r.p * pRate
-      if (inAcc(d)) bonusG += r.x * xRate
+      const topG = isWin ? TOP_DAY / winners.length : 0
+      const satG = sat && r.l > 0 ? (isWin ? ENV_TOP / winners.length : 0) + (reached ? ENV_TEAM / sellers.length : 0) : 0
+      const phoneG = inPhone(d) ? r.p * pRate : 0
+      const accG = inAcc(d) ? r.x * xRate : 0
+      const bonusG = topG + satG + phoneG + accG
       const pp = per[r.name]
       pp.a += r.a; pp.b += r.b; pp.c += r.c; pp.p += r.p; pp.x += r.x; pp.lines += r.l
       pp.lineGain += lineG; pp.bonusGain += bonusG
+      pp.topGain += topG; pp.topDays += isWin ? 1 : 0; pp.satGain += satG; pp.phoneGain += phoneG; pp.accGain += accG
       dayGain += lineG + bonusG
-      dayRows[r.name] = { ...r, lineG, bonusG }
+      dayRows[r.name] = { ...r, lineG, bonusG, topG, satG, phoneG, accG }
     }
     cum += L
     days[d] = { d, L, obj, reached, vab, vc, P, X, cumAfter: cum, gain: dayGain, rows: dayRows, winners: winners.map(w => w.name) }

@@ -7,7 +7,7 @@ import {
   objectiveOf, boostOf, isUnlocked, unlockAt, isLaunch, rowOf, compute, eur,
 } from './challenge'
 
-const APP_VERSION = 'v57 · Noël 2026 · challenge lignes'
+const APP_VERSION = 'v58 · Noël 2026 · challenge lignes'
 const DOC_ID = 'state'
 const LS_KEY = 'advent_2026_v1'
 const LS_IGNORED = 'advent_2026_ignored' // cases refermées sur CE navigateur uniquement
@@ -567,6 +567,7 @@ function Rules() {
 function Leaderboard({ stats, sales, isAdmin, todayNum, now, onChange, onAskCode }) {
   const medals = ['🥇', '🥈', '🥉']
   const [who, setWho] = useState(null)
+  const [recap, setRecap] = useState(false)
   const canSell = todayNum > 0 || isAdmin
   const rankOf = Object.fromEntries(stats.ranking.map((p, i) => [p.name, i]))
   const td = todayNum ? stats.days[todayNum] : null
@@ -585,13 +586,15 @@ function Leaderboard({ stats, sales, isAdmin, todayNum, now, onChange, onAskCode
               <span className="lb-rank">{p.lines > 0 && medals[i] ? medals[i] : i + 1}</span>
               <span className="lb-name">{td && td.winners.includes(p.name) ? '🏆 ' : ''}{p.name}{tl > 0 && <em className="lb-today">+{tl} auj.</em>}</span>
               <span className="lb-lines">{p.lines} <small>ligne{p.lines > 1 ? 's' : ''}</small></span>
-              <span className="lb-gain">{eur(p.gain)}</span>
+              <span className="lb-gain">{eur(p.gain)}{p.bonusGain > 0 && <small>{eur(p.lineGain * stats.scale)} + {eur(p.bonusGain * stats.scale)} {p.topGain > 0 ? '🏆' : '🎁'}</small>}</span>
               {canSell && <span className="lb-add" aria-hidden="true">＋</span>}
             </li>
           )
         })}
       </ol>
       {stats.scale < 1 && <div className="lb-note">Gains ajustés au prorata pour rester dans l’enveloppe de {ENVELOPE} €.</div>}
+      <button className="lb-recap" onClick={() => setRecap(true)}>📋 Récap du mois · extraction</button>
+      {recap && createPortal(<Recap stats={stats} todayNum={todayNum} onClose={() => setRecap(false)} />, document.body)}
       {who && createPortal(<SellSheet key={who} name={who} stats={stats} sales={sales} isAdmin={isAdmin} todayNum={todayNum} now={now} rank={rankOf[who]}
         onChange={onChange} onClose={() => setWho(null)} onAskCode={onAskCode} />, document.body)}
     </section>
@@ -642,7 +645,8 @@ function SellSheet({ name, stats, sales, isAdmin, todayNum, now, rank, onChange,
           <div className="ss-avatar"><span>⛄</span><i>📱</i></div>
           <div className="ss-who">
             <b>{name}</b>
-            <small>{rank != null ? `${rank + 1}${rank ? 'ᵉ' : 'ᵉʳ'} du classement · ` : ''}{me.lines} ligne{me.lines > 1 ? 's' : ''} ce mois · {eur(me.gain)}</small>
+            <small>{rank != null ? `${rank + 1}${rank ? 'ᵉ' : 'ᵉʳ'} du classement · ` : ''}{me.lines} ligne{me.lines > 1 ? 's' : ''} ce mois · <b className="ss-tot">{eur(me.gain)}</b></small>
+            {me.raw > 0 && <small className="ss-split">= {eur(me.lineGain * stats.scale)} de lignes{me.topGain > 0 ? ` + ${eur(me.topGain * stats.scale)} 🏆 meilleur vendeur ×${me.topDays}` : ''}{me.satGain > 0 ? ` + ${eur(me.satGain * stats.scale)} samedis` : ''}{me.phoneGain > 0 ? ` + ${eur(me.phoneGain * stats.scale)} 📱` : ''}{me.accGain > 0 ? ` + ${eur(me.accGain * stats.scale)} 🎧` : ''}</small>}
           </div>
           <button className="ss-x" onClick={onClose} aria-label="Fermer">✕</button>
         </div>
@@ -699,6 +703,104 @@ function SellSheet({ name, stats, sales, isAdmin, todayNum, now, rank, onChange,
           <button className="ss-done" onClick={onClose}>C’est noté ✓</button>
         </div>
         {!isAdmin && <button className="ss-past" onClick={() => { onClose(); onAskCode() }}>🔒 Corriger un jour passé</button>}
+      </div>
+    </div>
+  )
+}
+
+/* ---------- Récap / extraction du mois ---------- */
+const n2 = v => (Math.round(v * 100) / 100).toFixed(2).replace('.', ',')
+function Recap({ stats, todayNum, onClose }) {
+  useEffect(() => {
+    const k = e => { if (e.key === 'Escape') onClose() }
+    window.addEventListener('keydown', k); document.body.classList.add('xm-noscroll')
+    return () => { window.removeEventListener('keydown', k); document.body.classList.remove('xm-noscroll') }
+  }, [onClose])
+  const sc = stats.scale
+  const people = [...stats.ranking]
+  const any = k => people.some(p => p[k] > 0)
+  const cols = [
+    { k: 'a', t: '9,99 €', n: true }, { k: 'b', t: '12,99 €', n: true }, { k: 'c', t: '14,99 €', n: true },
+    { k: 'lines', t: 'Lignes', n: true, strong: true },
+    { k: 'lineGain', t: 'Gains lignes' },
+    { k: 'topGain', t: '🏆 Meilleur vendeur', extra: p => p.topDays ? ` (${p.topDays} j)` : '' },
+    ...(any('satGain') ? [{ k: 'satGain', t: 'Samedis' }] : []),
+    ...(any('p') ? [{ k: 'p', t: 'Tél.', n: true }, { k: 'phoneGain', t: 'Gains tél.' }] : []),
+    ...(any('x') ? [{ k: 'x', t: 'Access.', n: true }, { k: 'accGain', t: 'Gains access.' }] : []),
+  ]
+  const lastDay = todayNum || DAYS
+  const dayList = Array.from({ length: lastDay }, (_, i) => i + 1).filter(d => stats.days[d].L > 0 || stats.days[d].obj > 0)
+  const totals = Object.fromEntries(cols.map(c => [c.k, people.reduce((s, p) => s + p[c.k], 0)]))
+  const download = () => {
+    const rows = [['Vendeur', ...cols.map(c => c.t.replace('🏆 ', '')), 'Total brut (€)', `À verser (€)${sc < 1 ? ' après prorata' : ''}`]]
+    for (const p of people) rows.push([p.name, ...cols.map(c => c.n ? p[c.k] : n2(p[c.k])), n2(p.raw), n2(p.gain)])
+    rows.push(['TOTAL', ...cols.map(c => c.n ? totals[c.k] : n2(totals[c.k])), n2(stats.raw), n2(stats.paid)])
+    rows.push([])
+    rows.push(['Jour', 'Lignes', 'Objectif', 'Atteint', 'Valeur ligne 200/300 Go', 'Valeur ligne 350 Go', 'Meilleur(s) vendeur(s)', 'Gains du jour (€)'])
+    for (const d of dayList) {
+      const dd = stats.days[d]
+      rows.push([`${DAY_LONG[dateOf(d).getDay()]} ${d} déc.`, dd.L, dd.obj || '', dd.reached ? 'oui' : 'non', n2(dd.vab), n2(dd.vc), dd.winners.join(' / '), n2(dd.gain)])
+    }
+    rows.push([]); rows.push(['Détail par jour et par vendeur']); rows.push(['Jour', 'Vendeur', '9,99 €', '12,99 €', '14,99 €', 'Tél.', 'Access.', 'Gains lignes', 'Bonus', 'Total brut'])
+    for (const d of dayList) for (const r of Object.values(stats.days[d].rows)) {
+      if (!(r.l || r.p || r.x)) continue
+      rows.push([`${d} déc.`, r.name, r.a, r.b, r.c, r.p, r.x, n2(r.lineG), n2(r.bonusG), n2(r.lineG + r.bonusG)])
+    }
+    const csv = '﻿' + rows.map(r => r.map(v => { const t = String(v ?? ''); return /[;"\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t }).join(';')).join('\r\n')
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
+    a.download = `challenge-noel-2026-recap-${lastDay}-dec.csv`
+    document.body.appendChild(a); a.click(); a.remove()
+  }
+  return (
+    <div className="rc-wrap" onClick={onClose}>
+      <div className="rc" onClick={e => e.stopPropagation()} role="dialog" aria-label="Récap du mois">
+        <div className="rc-head">
+          <div><b>📋 Récap du mois</b><small>Arrêté au {todayNum ? `${todayNum} déc.` : '31 déc.'} · ce qu’il faut verser à chacun</small></div>
+          <button className="ss-x" onClick={onClose} aria-label="Fermer">✕</button>
+        </div>
+        <div className="rc-kpis">
+          <span><b>{stats.total}</b> / {GOAL}<small>lignes équipe</small></span>
+          <span><b>{eur(stats.paid)}</b> / {ENVELOPE} €<small>enveloppe utilisée</small></span>
+          <span><b>{sc < 1 ? `${Math.round(sc * 1000) / 10} %` : '100 %'}</b><small>{sc < 1 ? 'prorata appliqué' : 'pas de prorata'}</small></span>
+        </div>
+        <div className="rc-scroll">
+          <table className="rc-t">
+            <thead><tr><th>Vendeur</th><th className="rc-pay">À verser</th>{cols.map(c => <th key={c.k}>{c.t}</th>)}</tr></thead>
+            <tbody>
+              {people.map(p => (
+                <tr key={p.name} className={p.raw > 0 ? '' : 'rc-zero'}>
+                  <td className="rc-name">{p.name}</td>
+                  <td className="rc-pay">{eur(p.gain)}</td>
+                  {cols.map(c => <td key={c.k} className={c.strong ? 'rc-strong' : ''}>{c.n ? (p[c.k] || '·') : (p[c.k] ? `${eur(p[c.k] * sc)}${c.extra ? c.extra(p) : ''}` : '·')}</td>)}
+                </tr>
+              ))}
+            </tbody>
+            <tfoot><tr><td className="rc-name">Total</td><td className="rc-pay">{eur(stats.paid)}</td>{cols.map(c => <td key={c.k}>{c.n ? totals[c.k] : eur(totals[c.k] * sc)}</td>)}</tr></tfoot>
+          </table>
+        </div>
+        <div className="rc-sub">📅 Jour par jour</div>
+        <div className="rc-scroll">
+          <table className="rc-t rc-days">
+            <thead><tr><th>Jour</th><th>Lignes</th><th>Objectif</th><th>Valeur ligne</th><th>🏆 Meilleur(s)</th><th>Gains</th></tr></thead>
+            <tbody>
+              {dayList.map(d => { const dd = stats.days[d]; return (
+                <tr key={d} className={dd.L ? '' : 'rc-zero'}>
+                  <td className="rc-name">{DAY_LONG[dateOf(d).getDay()].slice(0, 3)}. {d}</td>
+                  <td className="rc-strong">{dd.L}</td>
+                  <td>{dd.obj ? `${dd.obj}${dd.reached ? ' ✅' : ''}` : 'fermé'}</td>
+                  <td>{eur(dd.vab)} · {eur(dd.vc)}</td>
+                  <td>{dd.winners.join(', ') || '·'}</td>
+                  <td>{eur(dd.gain * sc)}</td>
+                </tr>) })}
+            </tbody>
+          </table>
+        </div>
+        <p className="rc-note">Les gains affichés sont les montants gagnés (2 €, 3 €, 6 €… par ligne), pas le prix du forfait. Total = gains des lignes + bonus (🏆 +{TOP_DAY} € au meilleur vendeur de chaque journée).</p>
+        <div className="rc-actions">
+          <button className="ss-done" onClick={download}>⬇️ Télécharger (Excel)</button>
+          <button className="rc-print" onClick={() => window.print()}>🖨️ Imprimer</button>
+        </div>
       </div>
     </div>
   )
