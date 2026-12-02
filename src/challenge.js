@@ -49,6 +49,12 @@ export const PHONE = { from: 18, to: 26, v: 5, budget: 150 }
 export const ACC = { from: 28, to: 31, v: 1, budget: 50 }
 export const inPhone = d => d >= PHONE.from && d <= PHONE.to && d !== CLOSED_DAY
 export const inAcc = d => d >= ACC.from && d <= ACC.to
+// Surprise « Challenge Avis Google » : ces jours-là les forfaits ne comptent pas.
+// Le budget « forfaits » de la journée passe sur les avis : 1 avis = 1 €, jusqu'à épuisement du budget du jour.
+// Jamais un samedi, un dimanche ni le 24. Cumulable avec téléphones / accessoires.
+// Budget non consommé : il reste dans l'enveloppe et profite aux forfaits / téléphones / accessoires.
+export const AVIS = { v: 1, days: { 10: 25, 16: 35, 22: 45, 30: 60 } }
+export const isAvis = d => !!AVIS.days[d]
 
 export const boostOf = d => {
   if (d === CLOSED_DAY) return null
@@ -63,18 +69,20 @@ export const isUnlocked = (d, now = Date.now()) => now >= unlockAt(d)
 const num = v => { const n = Math.floor(Number(v)); return Number.isFinite(n) && n > 0 ? n : 0 }
 export const rowOf = (sales, d, name) => {
   const r = sales?.[d]?.[name] || {}
-  return { a: num(r.a), b: num(r.b), c: num(r.c), p: num(r.p), x: num(r.x) }
+  return { a: num(r.a), b: num(r.b), c: num(r.c), p: num(r.p), x: num(r.x), g: num(r.g) }
 }
 
 // Calcul complet du challenge à partir des ventes { [jour]: { [prénom]: { a, b, c, p, x } } }
 // liveDay : journée en cours → le meilleur vendeur n'est connu qu'à la fin, son bonus n'est pas encore compté
 export function compute(sales, liveDay = 0) {
-  const per = Object.fromEntries(TEAM.map(n => [n, { name: n, a: 0, b: 0, c: 0, p: 0, x: 0, lines: 0, lineGain: 0, bonusGain: 0, topGain: 0, topDays: 0, satGain: 0, phoneGain: 0, accGain: 0, raw: 0, gain: 0 }]))
+  const per = Object.fromEntries(TEAM.map(n => [n, { name: n, a: 0, b: 0, c: 0, p: 0, x: 0, g: 0, lines: 0, lineGain: 0, bonusGain: 0, topGain: 0, topDays: 0, satGain: 0, phoneGain: 0, accGain: 0, avisGain: 0, raw: 0, gain: 0 }]))
   const days = {}
   let cum = 0
   let phoneLeft = PHONE.budget, accLeft = ACC.budget
   for (let d = 1; d <= DAYS; d++) {
-    const rows = TEAM.map(name => { const r = rowOf(sales, d, name); return { name, ...r, l: r.a + r.b + r.c } })
+    const avis = isAvis(d)
+    // jour « Avis Google » : les forfaits ne comptent pas (ni gain, ni montée des paliers)
+    const rows = TEAM.map(name => { const r = rowOf(sales, d, name); return avis ? { name, ...r, a: 0, b: 0, c: 0, l: 0, m: r.g } : { name, ...r, g: 0, l: r.a + r.b + r.c, m: r.a + r.b + r.c } })
     const L = rows.reduce((s, r) => s + r.l, 0)
     // valeur moyenne d'une ligne sur la plage [cum+1 .. cum+L] (l'ordre exact dans la journée n'est pas connu)
     let sab = 0, sc = 0
@@ -82,11 +90,14 @@ export function compute(sales, liveDay = 0) {
     const t0 = tierAt(cum + 1)
     const vab = L ? sab / L : t0.ab
     const vc = (L ? sc / L : t0.c) * (isLaunch(d) ? 2 : 1)
-    const obj = objectiveOf(d)
-    const reached = obj > 0 && L >= obj
-    const maxL = Math.max(0, ...rows.map(r => r.l))
-    const winners = maxL > 0 && d !== CLOSED_DAY ? rows.filter(r => r.l === maxL) : []
-    const sellers = rows.filter(r => r.l > 0)
+    const G = avis ? rows.reduce((s, r) => s + r.g, 0) : 0
+    const M = avis ? G : L
+    const obj = avis ? AVIS.days[d] : objectiveOf(d)
+    const reached = obj > 0 && M >= obj
+    const maxL = Math.max(0, ...rows.map(r => r.m))
+    const winners = maxL > 0 && d !== CLOSED_DAY ? rows.filter(r => r.m === maxL) : []
+    const sellers = rows.filter(r => r.m > 0)
+    const gRate = G ? Math.min(G * AVIS.v, AVIS.days[d]) / G : 0
     // téléphones / accessoires : jusqu'à épuisement de l'enveloppe (partage au prorata si elle se vide ce jour-là)
     const P = inPhone(d) ? rows.reduce((s, r) => s + r.p, 0) : 0
     const X = inAcc(d) ? rows.reduce((s, r) => s + r.x, 0) : 0
@@ -101,19 +112,20 @@ export function compute(sales, liveDay = 0) {
       const live = d === liveDay
       const isWin = !live && winners.some(w => w.name === r.name)
       const topG = isWin ? TOP_DAY / winners.length : 0
-      const satG = sat && r.l > 0 ? (isWin ? ENV_TOP / winners.length : 0) + (reached ? ENV_TEAM / sellers.length : 0) : 0
+      const satG = sat && r.m > 0 ? (isWin ? ENV_TOP / winners.length : 0) + (reached ? ENV_TEAM / sellers.length : 0) : 0
       const phoneG = inPhone(d) ? r.p * pRate : 0
       const accG = inAcc(d) ? r.x * xRate : 0
-      const bonusG = topG + satG + phoneG + accG
+      const avisG = r.g * gRate
+      const bonusG = topG + satG + phoneG + accG + avisG
       const pp = per[r.name]
-      pp.a += r.a; pp.b += r.b; pp.c += r.c; pp.p += r.p; pp.x += r.x; pp.lines += r.l
+      pp.a += r.a; pp.b += r.b; pp.c += r.c; pp.p += r.p; pp.x += r.x; pp.g += r.g; pp.lines += r.l
       pp.lineGain += lineG; pp.bonusGain += bonusG
-      pp.topGain += topG; pp.topDays += isWin ? 1 : 0; pp.satGain += satG; pp.phoneGain += phoneG; pp.accGain += accG
+      pp.topGain += topG; pp.topDays += isWin ? 1 : 0; pp.satGain += satG; pp.phoneGain += phoneG; pp.accGain += accG; pp.avisGain += avisG
       dayGain += lineG + bonusG
-      dayRows[r.name] = { ...r, lineG, bonusG, topG, satG, phoneG, accG }
+      dayRows[r.name] = { ...r, lineG, bonusG, topG, satG, phoneG, accG, avisG }
     }
     cum += L
-    days[d] = { d, live: d === liveDay, L, obj, reached, vab, vc, P, X, cumAfter: cum, gain: dayGain, rows: dayRows, winners: winners.map(w => w.name) }
+    days[d] = { d, live: d === liveDay, avis, G, M, unit: avis ? 'avis' : 'lignes', avisLeft: avis ? AVIS.days[d] - G * gRate : 0, L, obj, reached, vab, vc, P, X, cumAfter: cum, gain: dayGain, rows: dayRows, winners: winners.map(w => w.name) }
   }
   let raw = 0
   for (const p of Object.values(per)) { p.raw = p.lineGain + p.bonusGain; raw += p.raw }
@@ -124,7 +136,7 @@ export function compute(sales, liveDay = 0) {
     per, days, total: cum, raw, scale, paid: Math.min(raw, ENVELOPE),
     tier, toNextTier: Number.isFinite(tier.to) ? tier.to - cum : 0,
     phoneLeft, accLeft,
-    ranking: Object.values(per).sort((x, y) => y.gain - x.gain || y.lines - x.lines || x.name.localeCompare(y.name)),
+    ranking: Object.values(per).sort((x, y) => y.gain - x.gain || y.lines + y.g - x.lines - x.g || x.name.localeCompare(y.name)),
   }
 }
 

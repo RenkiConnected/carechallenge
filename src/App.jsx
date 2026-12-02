@@ -3,11 +3,11 @@ import { createPortal } from 'react-dom'
 import { db, isConfigured, doc, setDoc, onSnapshot } from './firebase'
 import {
   YEAR, MONTH, DAYS, ENVELOPE, GOAL, TEAM, PLANS, TIERS, LAUNCH_END, CLOSED_DAY, ENV_TOP, ENV_TEAM,
-  TOP_DAY, PHONE, ACC, inPhone, inAcc, tierAt,
+  TOP_DAY, PHONE, ACC, inPhone, inAcc, tierAt, AVIS, isAvis,
   objectiveOf, boostOf, isUnlocked, unlockAt, isLaunch, rowOf, compute, eur,
 } from './challenge'
 
-const APP_VERSION = 'v59 · Noël 2026 · challenge lignes'
+const APP_VERSION = 'v60 · Noël 2026 · challenge lignes'
 const DOC_ID = 'state'
 const LS_KEY = 'advent_2026_v1'
 const LS_IGNORED = 'advent_2026_ignored' // cases refermées sur CE navigateur uniquement
@@ -17,6 +17,9 @@ const EXTRAS = [
   { k: 'p', ico: '📱', price: 'Tél.', data: 'téléphone', on: inPhone, reveal: PHONE.from },
   { k: 'x', ico: '🎧', price: 'Access.', data: 'accessoire', on: inAcc, reveal: ACC.from },
 ]
+// Jour surprise « Avis Google » : la carte avis remplace les forfaits (dévoilée à l'ouverture de la case)
+const AVIS_PLAN = { k: 'g', ico: '⭐', price: 'Avis', data: 'avis Google' }
+const plansOf = (d, now) => isAvis(d) ? (isUnlocked(d, now) ? [AVIS_PLAN] : []) : PLANS
 const ADMIN_CODE = '2208'
 
 const WEEK = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim']
@@ -157,9 +160,9 @@ export default function App() {
     for (let d = 1; d <= DAYS; d++) {
       for (const name of TEAM) {
         const a = rowOf(prev, d, name), b = rowOf(next, d, name)
-        for (const p of [...PLANS, ...EXTRAS]) {
+        for (const p of [...PLANS, ...EXTRAS, AVIS_PLAN]) {
           const diff = b[p.k] - a[p.k]
-          if (diff > 0) items.push({ id: rid(), txt: `+${diff} ligne${diff > 1 ? 's' : ''} ${p.data}`, who: name, c: p.k })
+          if (diff > 0) items.push({ id: rid(), txt: p.k === 'g' ? `+${diff} avis Google ⭐` : `+${diff} ligne${diff > 1 ? 's' : ''} ${p.data}`, who: name, c: p.k })
         }
       }
     }
@@ -577,8 +580,8 @@ function Leaderboard({ stats, sales, isAdmin, todayNum, now, onChange, onAskCode
       {canSell && <div className="lb-hint">👆 Touche ton prénom pour ajouter tes lignes du jour</div>}
       <ol className="lb-list">
         {stats.ranking.map((p, i) => {
-          const tr = todayNum ? rowOf(sales, todayNum, p.name) : { a: 0, b: 0, c: 0 }
-          const tl = tr.a + tr.b + tr.c
+          const tr = todayNum ? rowOf(sales, todayNum, p.name) : { a: 0, b: 0, c: 0, g: 0 }
+          const tl = tr.a + tr.b + tr.c + tr.g
           return (
             <li key={p.name} className={`lb-row ${i < 3 && p.lines > 0 ? 'lb-top' : ''} ${canSell ? 'lb-tap' : ''}`}
               onClick={canSell ? () => setWho(p.name) : undefined} role={canSell ? 'button' : undefined} tabIndex={canSell ? 0 : undefined}
@@ -618,13 +621,17 @@ function SellSheet({ name, stats, sales, isAdmin, todayNum, now, rank, onChange,
   const r = rowOf(sales, day, name)
   const dd = stats.days[day]
   const me = stats.per[name]
-  const mine = r.a + r.b + r.c
+  const plans = plansOf(day, now)
+  const unit = dd.avis ? 'avis' : 'ligne'
+  const mine = dd.avis ? r.g : r.a + r.b + r.c
   const extras = EXTRAS.filter(e => e.on(day) && isUnlocked(e.reveal, now))
+  const cards = [...plans, ...extras]
   const t = tierAt(stats.total + 1)
   const launch = isLaunch(day)
-  const valueOf = k => k === 'c' ? t.c * (launch ? 2 : 1) : k === 'p' ? PHONE.v : k === 'x' ? ACC.v : t.ab
-  const pct = dd.obj ? Math.min(100, Math.round(dd.L / dd.obj * 100)) : 0
-  const left = Math.max(0, (dd.obj || 0) - dd.L)
+  const valueOf = k => k === 'c' ? t.c * (launch ? 2 : 1) : k === 'p' ? PHONE.v : k === 'x' ? ACC.v : k === 'g' ? AVIS.v : t.ab
+  const pct = dd.obj ? Math.min(100, Math.round(dd.M / dd.obj * 100)) : 0
+  const left = Math.max(0, (dd.obj || 0) - dd.M)
+  const pl_ = n => n > 1 && unit !== 'avis' ? 's' : ''
   const add = (pl, e) => {
     if (!editable) return
     onChange(day, name, pl.k, 1)
@@ -646,7 +653,7 @@ function SellSheet({ name, stats, sales, isAdmin, todayNum, now, rank, onChange,
           <div className="ss-who">
             <b>{name}</b>
             <small>{rank != null ? `${rank + 1}${rank ? 'ᵉ' : 'ᵉʳ'} du classement · ` : ''}{me.lines} ligne{me.lines > 1 ? 's' : ''} ce mois · <b className="ss-tot">{eur(me.gain)}</b></small>
-            {me.raw > 0 && <small className="ss-split">= {eur(me.lineGain * stats.scale)} de lignes{me.topGain > 0 ? ` + ${eur(me.topGain * stats.scale)} 🏆 meilleur vendeur ×${me.topDays}` : ''}{me.satGain > 0 ? ` + ${eur(me.satGain * stats.scale)} samedis` : ''}{me.phoneGain > 0 ? ` + ${eur(me.phoneGain * stats.scale)} 📱` : ''}{me.accGain > 0 ? ` + ${eur(me.accGain * stats.scale)} 🎧` : ''}</small>}
+            {me.raw > 0 && <small className="ss-split">= {eur(me.lineGain * stats.scale)} de lignes{me.topGain > 0 ? ` + ${eur(me.topGain * stats.scale)} 🏆 meilleur vendeur ×${me.topDays}` : ''}{me.satGain > 0 ? ` + ${eur(me.satGain * stats.scale)} samedis` : ''}{me.phoneGain > 0 ? ` + ${eur(me.phoneGain * stats.scale)} 📱` : ''}{me.accGain > 0 ? ` + ${eur(me.accGain * stats.scale)} 🎧` : ''}{me.avisGain > 0 ? ` + ${eur(me.avisGain * stats.scale)} ⭐ avis` : ''}</small>}
           </div>
           <button className="ss-x" onClick={onClose} aria-label="Fermer">✕</button>
         </div>
@@ -669,15 +676,17 @@ function SellSheet({ name, stats, sales, isAdmin, todayNum, now, rank, onChange,
 
         <div className="ss-goal">
           <div className="ss-goal-top">
-            <span>📶 Équipe aujourd’hui</span>
-            <b>{dd.L} / {dd.obj || '—'}</b>
+            <span>{dd.avis && plans.length ? '⭐ Avis Google de l’équipe' : '📶 Équipe aujourd’hui'}</span>
+            <b>{dd.M} / {dd.obj || '—'}</b>
           </div>
           <div className="ss-bar"><i style={{ width: `${pct}%` }} /></div>
-          <small>{dd.obj ? (left ? `Plus que ${left} ligne${left > 1 ? 's' : ''} pour l’objectif du jour 💪` : 'Objectif du jour atteint ✅') : 'Boutique fermée'}{dd.winners.includes(name) ? (dd.live ? ` · 🏆 en tête aujourd’hui (+${TOP_DAY} € si ça tient jusqu’au soir)` : ' · 🏆 meilleur vendeur du jour') : ''}</small>
+          <small>{dd.obj ? (left ? `Plus que ${left} ${unit}${pl_(left)} pour l’objectif du jour 💪` : 'Objectif du jour atteint ✅') : 'Boutique fermée'}{dd.winners.includes(name) ? (dd.live ? ` · 🏆 en tête aujourd’hui (+${TOP_DAY} € si ça tient jusqu’au soir)` : ' · 🏆 meilleur vendeur du jour') : ''}</small>
         </div>
 
-        <div className={`ss-sims ${extras.length ? 'ss-sims-x' : ''}`}>
-          {[...PLANS, ...extras].map(pl => (
+        {dd.avis && plans.length > 0 && <div className="ss-avis">⭐ Challenge Avis Google : <b>1 avis = {AVIS.v} €</b> · reste {eur(dd.avisLeft)} dans le budget du jour · les forfaits ne comptent pas aujourd’hui</div>}
+        {cards.length === 0 && <div className="ss-wait">🎁 La case du jour s’ouvre à 9h00…</div>}
+        <div className={`ss-sims ${cards.length === 1 ? 'ss-sims-1' : cards.length % 2 === 0 ? 'ss-sims-x' : ''}`}>
+          {cards.map(pl => (
             <div key={pl.k} className={`ss-sim ss-sim-${pl.k} ${bump === pl.k ? 'ss-bump' : ''} ${!editable ? 'ss-off' : ''}`}>
               <button className="ss-sim-hit" onClick={e => add(pl, e)} disabled={!editable} aria-label={`Ajouter ${pl.price} ${pl.data}`}>
                 <span className="ss-chip" />
@@ -699,7 +708,7 @@ function SellSheet({ name, stats, sales, isAdmin, todayNum, now, rank, onChange,
         </div>
 
         <div className="ss-foot">
-          <span className="ss-mine">{mine > 0 ? <>🔥 <b>{mine}</b> ligne{mine > 1 ? 's' : ''} {day === todayNum ? 'aujourd’hui' : `le ${day} déc.`}</> : day === todayNum ? 'Pas encore de ligne aujourd’hui… à toi de jouer 🚀' : `Aucune ligne le ${day} déc.`}</span>
+          <span className="ss-mine">{mine > 0 ? <>🔥 <b>{mine}</b> {unit}{pl_(mine)} {day === todayNum ? 'aujourd’hui' : `le ${day} déc.`}</> : day === todayNum ? `Pas encore ${dd.avis ? 'd’avis' : 'de ligne'} aujourd’hui… à toi de jouer 🚀` : `Aucune ${unit === 'avis' ? 'vente' : 'ligne'} le ${day} déc.`}</span>
           <button className="ss-done" onClick={onClose}>C’est noté ✓</button>
         </div>
         {!isAdmin && <button className="ss-past" onClick={() => { onClose(); onAskCode() }}>🔒 Corriger un jour passé</button>}
@@ -727,9 +736,10 @@ function Recap({ stats, todayNum, onClose }) {
     ...(any('satGain') ? [{ k: 'satGain', t: 'Samedis' }] : []),
     ...(any('p') ? [{ k: 'p', t: 'Tél.', n: true }, { k: 'phoneGain', t: 'Gains tél.' }] : []),
     ...(any('x') ? [{ k: 'x', t: 'Access.', n: true }, { k: 'accGain', t: 'Gains access.' }] : []),
+    ...(any('g') ? [{ k: 'g', t: 'Avis Google', n: true }, { k: 'avisGain', t: 'Gains avis' }] : []),
   ]
   const lastDay = todayNum || DAYS
-  const dayList = Array.from({ length: lastDay }, (_, i) => i + 1).filter(d => stats.days[d].L > 0 || stats.days[d].obj > 0)
+  const dayList = Array.from({ length: lastDay }, (_, i) => i + 1).filter(d => stats.days[d].M > 0 || stats.days[d].obj > 0)
   const totals = Object.fromEntries(cols.map(c => [c.k, people.reduce((s, p) => s + p[c.k], 0)]))
   const download = () => {
     const rows = [['Vendeur', ...cols.map(c => c.t.replace('🏆 ', '')), 'Total brut (€)', `À verser (€)${sc < 1 ? ' après prorata' : ''}`]]
@@ -739,12 +749,12 @@ function Recap({ stats, todayNum, onClose }) {
     rows.push(['Jour', 'Lignes', 'Objectif', 'Atteint', 'Valeur ligne 200/300 Go', 'Valeur ligne 350 Go', 'Meilleur(s) vendeur(s)', 'Gains du jour (€)'])
     for (const d of dayList) {
       const dd = stats.days[d]
-      rows.push([`${DAY_LONG[dateOf(d).getDay()]} ${d} déc.`, dd.L, dd.obj || '', dd.reached ? 'oui' : 'non', n2(dd.vab), n2(dd.vc), dd.winners.join(' / '), n2(dd.gain)])
+      rows.push([`${DAY_LONG[dateOf(d).getDay()]} ${d} déc.${dd.avis ? ' (avis Google)' : ''}`, dd.M, dd.obj || '', dd.reached ? 'oui' : 'non', n2(dd.vab), n2(dd.vc), dd.winners.join(' / '), n2(dd.gain)])
     }
-    rows.push([]); rows.push(['Détail par jour et par vendeur']); rows.push(['Jour', 'Vendeur', '9,99 €', '12,99 €', '14,99 €', 'Tél.', 'Access.', 'Gains lignes', 'Bonus', 'Total brut'])
+    rows.push([]); rows.push(['Détail par jour et par vendeur']); rows.push(['Jour', 'Vendeur', '9,99 €', '12,99 €', '14,99 €', 'Tél.', 'Access.', 'Avis Google', 'Gains lignes', 'Bonus', 'Total brut'])
     for (const d of dayList) for (const r of Object.values(stats.days[d].rows)) {
-      if (!(r.l || r.p || r.x)) continue
-      rows.push([`${d} déc.`, r.name, r.a, r.b, r.c, r.p, r.x, n2(r.lineG), n2(r.bonusG), n2(r.lineG + r.bonusG)])
+      if (!(r.l || r.p || r.x || r.g)) continue
+      rows.push([`${d} déc.`, r.name, r.a, r.b, r.c, r.p, r.x, r.g, n2(r.lineG), n2(r.bonusG), n2(r.lineG + r.bonusG)])
     }
     const csv = '﻿' + rows.map(r => r.map(v => { const t = String(v ?? ''); return /[;"\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t }).join(';')).join('\r\n')
     const a = document.createElement('a')
@@ -785,11 +795,11 @@ function Recap({ stats, todayNum, onClose }) {
             <thead><tr><th>Jour</th><th>Lignes</th><th>Objectif</th><th>Valeur ligne</th><th>🏆 Meilleur(s)</th><th>Gains</th></tr></thead>
             <tbody>
               {dayList.map(d => { const dd = stats.days[d]; return (
-                <tr key={d} className={dd.L ? '' : 'rc-zero'}>
+                <tr key={d} className={dd.M ? '' : 'rc-zero'}>
                   <td className="rc-name">{DAY_LONG[dateOf(d).getDay()].slice(0, 3)}. {d}</td>
-                  <td className="rc-strong">{dd.L}</td>
+                  <td className="rc-strong">{dd.M}{dd.avis ? ' ⭐' : ''}</td>
                   <td>{dd.obj ? `${dd.obj}${dd.reached ? ' ✅' : ''}` : 'fermé'}</td>
-                  <td>{eur(dd.vab)} · {eur(dd.vc)}</td>
+                  <td>{dd.avis ? `avis ${eur(AVIS.v)}` : `${eur(dd.vab)} · ${eur(dd.vc)}`}</td>
                   <td>{dd.winners.join(', ') || '·'}{dd.live && dd.winners.length ? ' (en cours)' : ''}</td>
                   <td>{eur(dd.gain * sc)}</td>
                 </tr>) })}
@@ -815,7 +825,8 @@ function SalesPanel({ stats, sales, isAdmin, todayNum, now, onChange }) {
   const launch = isLaunch(day)
   // téléphones / accessoires : colonnes visibles seulement une fois la surprise dévoilée, sur les jours concernés
   const extras = EXTRAS.filter(e => e.on(day) && isUnlocked(e.reveal, now))
-  const cols = `1fr repeat(${3 + extras.length},${extras.length ? 60 : 72}px) 62px`
+  const plans = plansOf(day, now)
+  const cols = `1fr repeat(${plans.length + extras.length},${extras.length ? 60 : 72}px) 62px`
   const editable = (todayNum > 0 && day === todayNum) || (isAdmin && day <= (todayNum || DAYS))
   return (
     <aside className="sp">
@@ -831,7 +842,7 @@ function SalesPanel({ stats, sales, isAdmin, todayNum, now, onChange }) {
           <button onClick={() => setDay(d => Math.min(DAYS, d + 1))} aria-label="Jour suivant">›</button>
         </div>
         <div className="sp-sum">
-          <span>Jour : <b>{dd.L}</b> / {dd.obj || '—'}{dd.reached ? ' ✅' : ''}</span>
+          <span>Jour : <b>{dd.M}</b> / {dd.obj || '—'}{dd.avis && plans.length ? ' avis ⭐' : ''}{dd.reached ? ' ✅' : ''}</span>
           <span>Mois : <b>{stats.total}</b> / {GOAL}</span>
           <span>Ligne : {eur(dd.vab)} · {eur(dd.vc)}{launch ? ' (×2)' : ''}</span>
           {dd.winners.length > 0 && <span>🏆 {dd.winners.join(', ')}</span>}
@@ -839,7 +850,7 @@ function SalesPanel({ stats, sales, isAdmin, todayNum, now, onChange }) {
       </div>
       <div className="sp-cols" style={{ gridTemplateColumns: cols }}>
         <span>Vendeur</span>
-        {[...PLANS, ...extras].map(p => <span key={p.k} className={`sp-plan sp-plan-${p.k}`}>{p.ico ? `${p.ico} ` : ''}{p.price}<small>{p.data}</small></span>)}
+        {[...plans, ...extras].map(p => <span key={p.k} className={`sp-plan sp-plan-${p.k}`}>{p.ico ? `${p.ico} ` : ''}{p.price}<small>{p.data}</small></span>)}
         <span>Mois</span>
       </div>
       <div className="sp-list">
@@ -847,9 +858,9 @@ function SalesPanel({ stats, sales, isAdmin, todayNum, now, onChange }) {
           const r = rowOf(sales, day, name)
           const p = stats.per[name]
           return (
-            <div key={name} className={`sp-row ${r.a + r.b + r.c > 0 ? 'sp-row-on' : ''}`} style={{ gridTemplateColumns: cols }}>
+            <div key={name} className={`sp-row ${r.a + r.b + r.c + r.g > 0 ? 'sp-row-on' : ''}`} style={{ gridTemplateColumns: cols }}>
               <span className="sp-name">{dd.winners.includes(name) ? '🏆 ' : ''}{name}</span>
-              {[...PLANS, ...extras].map(pl => (
+              {[...plans, ...extras].map(pl => (
                 <span key={pl.k} className={`sp-cell sp-plan-${pl.k}`}>
                   {editable && <button className="sp-btn" onClick={() => onChange(day, name, pl.k, -1)} disabled={!r[pl.k]} aria-label={`Retirer une ligne ${pl.price} à ${name}`}>−</button>}
                   <b>{r[pl.k]}</b>
@@ -880,6 +891,7 @@ function Unbox({ data, stats, onClose }) {
   const vab = dd.L ? dd.vab : tv.ab
   const vc = dd.L ? dd.vc : tv.c * (launch ? 2 : 1)
   const phoneDay = inPhone(n), accDay = inAcc(n)
+  const avisDay = isAvis(n)
   const [canClose, setCanClose] = useState(false)
   useEffect(() => { const t = setTimeout(() => setCanClose(true), 1900); return () => clearTimeout(t) }, [])
 
@@ -934,14 +946,14 @@ function Unbox({ data, stats, onClose }) {
           <span className="ub-phone-island" />
           <div className="ub-phone-screen">
             <div className="ub-ps-status"><span>9:00</span><span>5G ▮▮▮</span></div>
-            <div className="ub-ps-ico">{n === XMAS_DAY ? '🎅' : boost?.ico || emojiOf(n)}</div>
+            <div className="ub-ps-ico">{n === XMAS_DAY ? '🎅' : avisDay ? '⭐' : boost?.ico || emojiOf(n)}</div>
             {n === XMAS_DAY ? (
               <div className="ub-ps-big">Joyeux Noël</div>
             ) : (
               <>
                 <div className="ub-ps-lbl">Objectif du jour</div>
-                <div className="ub-ps-big">{dd.obj}<small> lignes</small></div>
-                <div className="ub-ps-bar"><i style={{ width: `${dd.obj ? Math.min(100, (dd.L / dd.obj) * 100) : 0}%` }} /></div>
+                <div className="ub-ps-big">{dd.obj}<small> {dd.unit}</small></div>
+                <div className="ub-ps-bar"><i style={{ width: `${dd.obj ? Math.min(100, (dd.M / dd.obj) * 100) : 0}%` }} /></div>
               </>
             )}
           </div>
@@ -959,14 +971,21 @@ function Unbox({ data, stats, onClose }) {
         ) : (
           <>
             {isSat ? <div className="ub-satbadge">💰 SAMEDI SURPRISE · {ENV_TOP + ENV_TEAM} €</div>
+              : avisDay ? <div className="ub-satbadge ub-avisbadge">⭐ SURPRISE · CHALLENGE AVIS GOOGLE</div>
               : <div className="ub-title">{special || '🏆 Meilleur vendeur du jour'}</div>}
+            {avisDay && <div className="ub-surprise">⭐ Aujourd’hui ce sont les <b>avis Google</b> qui comptent : <b>1 avis = {AVIS.v} €</b>, jusqu’à {AVIS.days[n]} € pour l’équipe. Les forfaits ne comptent pas aujourd’hui.</div>}
             <div className="ub-boost">{isSat ? `${ENV_TOP} € au meilleur vendeur du jour + ${ENV_TEAM} € partagés si l’objectif de ${dd.obj} lignes est atteint · en plus des +${TOP_DAY} €` : `+${TOP_DAY} € pour le meilleur vendeur de la journée`}</div>
             {phoneDay && <div className="ub-surprise">📱 SURPRISE : <b>+{PHONE.v} € par téléphone vendu</b> jusqu’au {PHONE.to} décembre · reste {eur(stats.phoneLeft)} dans l’enveloppe</div>}
             {accDay && <div className="ub-surprise">🎧 SURPRISE : <b>+{ACC.v} € par accessoire vendu</b> jusqu’au {ACC.to} décembre · reste {eur(stats.accLeft)} dans l’enveloppe</div>}
             <div className="ub-info">
-              <div><span>🎯 Objectif</span><b>{dd.L} / {dd.obj} lignes{dd.reached ? ' ✅' : ''}</b></div>
-              <div><span>📶 Ligne 200 / 300 Go</span><b>{eur(vab)}</b></div>
-              <div><span>🌍 Ligne 350 Go Monde</span><b>{eur(vc)}{launch ? ' (×2)' : ''}</b></div>
+              <div><span>🎯 Objectif</span><b>{dd.M} / {dd.obj} {dd.unit}{dd.reached ? ' ✅' : ''}</b></div>
+              {avisDay ? <>
+                <div><span>⭐ Avis Google</span><b>{eur(AVIS.v)} l’avis</b></div>
+                <div><span>💰 Reste aujourd’hui</span><b>{eur(dd.avisLeft)}</b></div>
+              </> : <>
+                <div><span>📶 Ligne 200 / 300 Go</span><b>{eur(vab)}</b></div>
+                <div><span>🌍 Ligne 350 Go Monde</span><b>{eur(vc)}{launch ? ' (×2)' : ''}</b></div>
+              </>}
               <div><span>💶 Gagné aujourd’hui</span><b>{eur(dd.gain * stats.scale)}</b></div>
             </div>
             <div className="ub-mini">{stats.total} / {GOAL} lignes · enveloppe {eur(stats.paid)} / {ENVELOPE} €</div>

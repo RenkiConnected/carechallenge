@@ -1227,3 +1227,14 @@ body.xm-noscroll{ overflow:hidden; }
   .rc-t td, .rc-t th{ border:1px solid #999 !important; }
   .rc-actions, .ss-x{ display:none !important; }
 }
+
+/* ===== v60 : jour surprise « Avis Google » ===== */
+.ss-sim-g{ --c1:#ffd24a; --c2:#e0569b; }
+.ss-sims-1{ grid-template-columns:minmax(0,220px); justify-content:center; }
+.ss-avis{ margin:-4px 0 14px; padding:9px 12px; border-radius:12px; font-size:.78rem; color:#fff6d6;
+  background:linear-gradient(90deg,rgba(255,210,74,.18),rgba(224,86,155,.18)); border:1px solid rgba(255,210,74,.35); }
+.ss-wait{ text-align:center; padding:18px; color:#a9c2e6; font-size:.9rem; }
+.ub-avisbadge{ background:linear-gradient(90deg,#ffd24a,#e0569b) !important; color:#2a0b1c !important; }
+.sp-plan-g .sp-plus{ background:linear-gradient(135deg,#ffd24a,#e0569b); }
+
+.xm-notif-g .xm-notif-app{ background:linear-gradient(135deg,#ffd24a,#e0569b); }
