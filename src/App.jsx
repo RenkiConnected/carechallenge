@@ -7,7 +7,7 @@ import {
   valD, objectiveOf, boostOf, isUnlocked, unlockAt, isLaunch, rowOf, compute, eur,
 } from './challenge'
 
-const APP_VERSION = 'v71 · Noël 2026 · challenge lignes'
+const APP_VERSION = 'v70 · Noël 2026 · challenge lignes'
 const DOC_ID = 'state'
 const LS_KEY = 'advent_2026_v1'
 const LS_IGNORED = 'advent_2026_ignored' // cases refermées sur CE navigateur uniquement
@@ -847,9 +847,6 @@ function Planning({ stats, todayNum, onClose }) {
         <div className="pl-foot">
           <span>Prévu sur le mois (objectifs atteints) : <b>≈ {Math.round(total)} €</b> + téléphones {PHONE.budget} € + accessoires {ACC.budget} € = <b>≈ {Math.round(total + extra)} €</b> / {ENVELOPE} €</span>
           <small>Estimation des lignes avec 50 % de 9,99 €, 20 % de 12,99 € / 19,99 € et 30 % de 14,99 €.</small>
-        </div>
-        <div className="rc-actions">
-          <button className="ss-done" onClick={() => { const t = document.title; document.title = 'Planning-challenge-Noel-2026'; document.body.classList.add('xm-print-plan'); window.print(); setTimeout(() => { document.title = t; document.body.classList.remove('xm-print-plan') }, 500) }}>📄 Télécharger en PDF</button>
         </div>
       </div>
     </div>

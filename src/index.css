@@ -1326,17 +1326,3 @@ body.xm-noscroll{ overflow:hidden; }
   .pl-est{ grid-column:2; justify-self:start; font-size:.75rem; }
   .pl-date span{ font-size:1.15rem; }
 }
-
-/* ===== v71 : export PDF du planning ===== */
-@media print{
-  @page{ size:A4; margin:10mm; }
-  .xm-print-plan .pl{ max-width:none; width:100%; padding:0; }
-  .xm-print-plan .pl-day{ break-inside:avoid; page-break-inside:avoid; border:1px solid #bbb !important; padding:5px 8px; grid-template-columns:44px 1fr auto; }
-  .xm-print-plan .pl-week{ margin-top:6px; }
-  .xm-print-plan .pl-past{ opacity:1; }
-  .xm-print-plan .pl-tag{ border:1px solid #888 !important; }
-  .xm-print-plan .pl-sat{ background:#fff4cc !important; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
-  .xm-print-plan .pl-closed{ background:#fde2e6 !important; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
-  .xm-print-plan .pl-date span{ font-size:1.1rem; }
-  .xm-print-plan .pl-obj, .xm-print-plan .pl-real{ font-size:.78rem; }
-}
