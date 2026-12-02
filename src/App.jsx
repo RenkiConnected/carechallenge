@@ -7,7 +7,7 @@ import {
   objectiveOf, boostOf, isUnlocked, unlockAt, isLaunch, rowOf, compute, eur,
 } from './challenge'
 
-const APP_VERSION = 'v62 · Noël 2026 · challenge lignes'
+const APP_VERSION = 'v63 · Noël 2026 · challenge lignes'
 const DOC_ID = 'state'
 const LS_KEY = 'advent_2026_v1'
 const LS_IGNORED = 'advent_2026_ignored' // cases refermées sur CE navigateur uniquement
@@ -213,6 +213,8 @@ export default function App() {
     const cur = rowOf(salesRef.current, day, name)
     const nextRow = { ...cur, [k]: Math.max(0, cur[k] + delta) }
     if (nextRow[k] === cur[k]) return
+    // heure à laquelle le vendeur a atteint son total du jour (départage : les 3 premiers à le faire)
+    if (delta > 0 && (isAvis(day) ? k === 'g' : 'abc'.includes(k))) nextRow.t = Date.now()
     const next = { ...salesRef.current, [day]: { ...(salesRef.current[day] || {}), [name]: nextRow } }
     salesRef.current = next
     setSales(next)

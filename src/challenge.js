@@ -69,7 +69,7 @@ export const isUnlocked = (d, now = Date.now()) => now >= unlockAt(d)
 const num = v => { const n = Math.floor(Number(v)); return Number.isFinite(n) && n > 0 ? n : 0 }
 export const rowOf = (sales, d, name) => {
   const r = sales?.[d]?.[name] || {}
-  return { a: num(r.a), b: num(r.b), c: num(r.c), p: num(r.p), x: num(r.x), g: num(r.g) }
+  return { a: num(r.a), b: num(r.b), c: num(r.c), p: num(r.p), x: num(r.x), g: num(r.g), t: num(r.t) }
 }
 
 // Calcul complet du challenge à partir des ventes { [jour]: { [prénom]: { a, b, c, p, x } } }
@@ -95,7 +95,10 @@ export function compute(sales, liveDay = 0) {
     const obj = avis ? AVIS.days[d] : objectiveOf(d)
     const reached = obj > 0 && M >= obj
     const maxL = Math.max(0, ...rows.map(r => r.m))
-    const winners = maxL > 0 && d !== CLOSED_DAY ? rows.filter(r => r.m === maxL) : []
+    // meilleur vendeur : en cas d'égalité, seuls les 3 premiers à avoir atteint ce total se partagent la prime
+    const winners = maxL > 0 && d !== CLOSED_DAY
+      ? rows.filter(r => r.m === maxL).sort((x, y) => (x.t || Infinity) - (y.t || Infinity) || TEAM.indexOf(x.name) - TEAM.indexOf(y.name)).slice(0, 3)
+      : []
     const sellers = rows.filter(r => r.m > 0)
     const gRate = G ? Math.min(G * AVIS.v, AVIS.days[d]) / G : 0
     // téléphones / accessoires : jusqu'à épuisement de l'enveloppe (partage au prorata si elle se vide ce jour-là)
@@ -112,7 +115,7 @@ export function compute(sales, liveDay = 0) {
       const live = d === liveDay
       const isWin = !live && winners.some(w => w.name === r.name)
       const topG = isWin ? Math.ceil(TOP_DAY / winners.length) : 0
-      const satG = sat && r.m > 0 ? (isWin ? Math.ceil(ENV_TOP / winners.length) : 0) + (reached ? ENV_TEAM / sellers.length : 0) : 0
+      const satG = sat && r.m > 0 ? (isWin ? Math.ceil(ENV_TOP / winners.length) : 0) + (reached ? Math.ceil(ENV_TEAM / sellers.length) : 0) : 0
       const phoneG = inPhone(d) ? r.p * pRate : 0
       const accG = inAcc(d) ? r.x * xRate : 0
       const avisG = r.g * gRate
