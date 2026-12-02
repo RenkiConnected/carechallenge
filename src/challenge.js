@@ -77,8 +77,16 @@ export const rowOf = (sales, d, name) => {
 
 // Calcul complet du challenge à partir des ventes { [jour]: { [prénom]: { a, b, c, p, x } } }
 // liveDay : journée en cours → le meilleur vendeur n'est connu qu'à la fin, son bonus n'est pas encore compté
+// Place au classement : ex æquo (mêmes gains, mêmes lignes, même montant de forfaits) possibles
+// uniquement sur le podium (1er, 2e, 3e) ; au-delà, numérotation normale.
+const sameScore = (x, y) => Math.round(x.gain * 100) === Math.round(y.gain * 100) && x.lines + x.g === y.lines + y.g && x.amt === y.amt
+function rankPlaces(list) {
+  list.forEach((p, i) => { const prev = list[i - 1]; p.place = prev && prev.place <= 3 && sameScore(p, prev) ? prev.place : i + 1 })
+  return list
+}
+
 export function compute(sales, liveDay = 0) {
-  const per = Object.fromEntries(TEAM.map(n => [n, { name: n, a: 0, b: 0, c: 0, p: 0, x: 0, g: 0, d: 0, lines: 0, lineGain: 0, bonusGain: 0, topGain: 0, topDays: 0, satGain: 0, phoneGain: 0, accGain: 0, avisGain: 0, raw: 0, gain: 0 }]))
+  const per = Object.fromEntries(TEAM.map(n => [n, { name: n, a: 0, b: 0, c: 0, p: 0, x: 0, g: 0, d: 0, lines: 0, lineGain: 0, bonusGain: 0, topGain: 0, topDays: 0, satGain: 0, phoneGain: 0, accGain: 0, avisGain: 0, amt: 0, raw: 0, gain: 0 }]))
   const days = {}
   let cum = 0
   let phoneLeft = PHONE.budget, accLeft = ACC.budget
@@ -129,7 +137,7 @@ export function compute(sales, liveDay = 0) {
       const avisG = r.g * gRate
       const bonusG = topG + satG + phoneG + accG + avisG
       const pp = per[r.name]
-      pp.a += r.a; pp.b += r.b; pp.c += r.c; pp.d += r.d; pp.p += r.p; pp.x += r.x; pp.g += r.g; pp.lines += r.l
+      pp.a += r.a; pp.b += r.b; pp.c += r.c; pp.d += r.d; pp.p += r.p; pp.x += r.x; pp.g += r.g; pp.lines += r.l; pp.amt += amt(r)
       pp.lineGain += lineG; pp.bonusGain += bonusG
       pp.topGain += topG; pp.topDays += isWin ? 1 : 0; pp.satGain += satG; pp.phoneGain += phoneG; pp.accGain += accG; pp.avisGain += avisG
       dayGain += lineG + bonusG
@@ -148,7 +156,7 @@ export function compute(sales, liveDay = 0) {
     per, days, total: cum, raw, scale, paid: Math.min(raw, cap), shown: Math.min(raw, ENVELOPE),
     tier, toNextTier: Number.isFinite(tier.to) ? tier.to - cum : 0,
     phoneLeft, accLeft,
-    ranking: Object.values(per).sort((x, y) => y.gain - x.gain || y.lines + y.g - x.lines - x.g || x.name.localeCompare(y.name)),
+    ranking: rankPlaces(Object.values(per).sort((x, y) => Math.round(y.gain * 100) - Math.round(x.gain * 100) || y.lines + y.g - x.lines - x.g || y.amt - x.amt || x.name.localeCompare(y.name))),
   }
 }
 
