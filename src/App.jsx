@@ -7,7 +7,7 @@ import {
   objectiveOf, boostOf, isUnlocked, unlockAt, isLaunch, rowOf, compute, eur,
 } from './challenge'
 
-const APP_VERSION = 'v60 · Noël 2026 · challenge lignes'
+const APP_VERSION = 'v61 · Noël 2026 · challenge lignes'
 const DOC_ID = 'state'
 const LS_KEY = 'advent_2026_v1'
 const LS_IGNORED = 'advent_2026_ignored' // cases refermées sur CE navigateur uniquement
@@ -401,7 +401,7 @@ export default function App() {
               <span className="hud-battery" aria-hidden="true"><i style={{ width: `${battery}%` }} /></span>
               <span className="hud-pct">{Math.round(battery)}%</span>
             </div>
-            <div className="hud-big"><b>{eur(stats.paid)}</b></div>
+            <div className="hud-big"><b>{eur(stats.shown)}</b></div>
             <div className="hud-lbl">gagnés sur {ENVELOPE} €</div>
           </div>
         </div>
@@ -771,7 +771,7 @@ function Recap({ stats, todayNum, onClose }) {
         </div>
         <div className="rc-kpis">
           <span><b>{stats.total}</b> / {GOAL}<small>lignes équipe</small></span>
-          <span><b>{eur(stats.paid)}</b> / {ENVELOPE} €<small>enveloppe utilisée</small></span>
+          <span><b>{eur(stats.shown)}</b> / {ENVELOPE} €<small>enveloppe utilisée</small></span>
           <span><b>{sc < 1 ? `${Math.round(sc * 1000) / 10} %` : '100 %'}</b><small>{sc < 1 ? 'prorata appliqué' : 'pas de prorata'}</small></span>
         </div>
         <div className="rc-scroll">
@@ -988,7 +988,7 @@ function Unbox({ data, stats, onClose }) {
               </>}
               <div><span>💶 Gagné aujourd’hui</span><b>{eur(dd.gain * stats.scale)}</b></div>
             </div>
-            <div className="ub-mini">{stats.total} / {GOAL} lignes · enveloppe {eur(stats.paid)} / {ENVELOPE} €</div>
+            <div className="ub-mini">{stats.total} / {GOAL} lignes · enveloppe {eur(stats.shown)} / {ENVELOPE} €</div>
           </>
         )}
         <button className="ub-btn" onClick={onClose}>Fermer</button>

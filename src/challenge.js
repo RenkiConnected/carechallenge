@@ -129,11 +129,12 @@ export function compute(sales, liveDay = 0) {
   }
   let raw = 0
   for (const p of Object.values(per)) { p.raw = p.lineGain + p.bonusGain; raw += p.raw }
-  const scale = raw > ENVELOPE ? ENVELOPE / raw : 1
+  const cap = ENVELOPE + 100
+  const scale = raw > cap ? cap / raw : 1
   for (const p of Object.values(per)) p.gain = p.raw * scale
   const tier = tierAt(cum + 1)
   return {
-    per, days, total: cum, raw, scale, paid: Math.min(raw, ENVELOPE),
+    per, days, total: cum, raw, scale, paid: Math.min(raw, cap), shown: Math.min(raw, ENVELOPE),
     tier, toNextTier: Number.isFinite(tier.to) ? tier.to - cum : 0,
     phoneLeft, accLeft,
     ranking: Object.values(per).sort((x, y) => y.gain - x.gain || y.lines + y.g - x.lines - x.g || x.name.localeCompare(y.name)),
