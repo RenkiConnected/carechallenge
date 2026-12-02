@@ -95,9 +95,13 @@ export function compute(sales, liveDay = 0) {
     const obj = avis ? AVIS.days[d] : objectiveOf(d)
     const reached = obj > 0 && M >= obj
     const maxL = Math.max(0, ...rows.map(r => r.m))
-    // meilleur vendeur : en cas d'égalité, seuls les 3 premiers à avoir atteint ce total se partagent la prime
+    // meilleur vendeur : le plus de lignes (ou d'avis) ; à nombre égal, le montant global des forfaits départage
+    // (9,99 / 12,99 / 14,99). Partage seulement en cas d'ex æquo parfait (lignes + montant), 3 personnes maximum.
+    const amt = r => r.a * 999 + r.b * 1299 + r.c * 1499
+    const top = rows.filter(r => r.m === maxL)
+    const maxA = Math.max(0, ...top.map(amt))
     const winners = maxL > 0 && d !== CLOSED_DAY
-      ? rows.filter(r => r.m === maxL).sort((x, y) => (x.t || Infinity) - (y.t || Infinity) || TEAM.indexOf(x.name) - TEAM.indexOf(y.name)).slice(0, 3)
+      ? top.filter(r => amt(r) === maxA).sort((x, y) => (x.t || Infinity) - (y.t || Infinity) || TEAM.indexOf(x.name) - TEAM.indexOf(y.name)).slice(0, 3)
       : []
     const sellers = rows.filter(r => r.m > 0)
     const gRate = G ? Math.min(G * AVIS.v, AVIS.days[d]) / G : 0
