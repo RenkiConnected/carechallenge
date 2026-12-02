@@ -7,7 +7,7 @@ import {
   valD, objectiveOf, boostOf, isUnlocked, unlockAt, isLaunch, rowOf, compute, eur,
 } from './challenge'
 
-const APP_VERSION = 'v69 · Noël 2026 · challenge lignes'
+const APP_VERSION = 'v70 · Noël 2026 · challenge lignes'
 const DOC_ID = 'state'
 const LS_KEY = 'advent_2026_v1'
 const LS_IGNORED = 'advent_2026_ignored' // cases refermées sur CE navigateur uniquement
@@ -80,6 +80,7 @@ export default function App() {
   const [notifs, setNotifs] = useState([])
   const [isAdmin, setIsAdmin] = useState(() => { try { return localStorage.getItem(LS_ADMIN) === '1' } catch { return false } })
   const [askCode, setAskCode] = useState(false)
+  const [planOpen, setPlanOpen] = useState(false)
   const [code, setCode] = useState('')
   const [codeErr, setCodeErr] = useState(false)
   const submitCode = e => {
@@ -499,10 +500,12 @@ export default function App() {
         ))}
       </div>
 
+      {isAdmin && planOpen && createPortal(<Planning stats={stats} todayNum={todayNum} onClose={() => setPlanOpen(false)} />, document.body)}
       <footer className="xm-footer">
         {isAdmin
           ? <button className="xm-lock xm-lock-on" onClick={leaveAdmin} title="Verrouiller les jours passés" aria-label="Verrouiller les jours passés">🔓</button>
           : <button className="xm-lock" onClick={() => { setAskCode(true); setCodeErr(false) }} title="Corriger un jour passé" aria-label="Corriger un jour passé">🔒</button>}
+        {isAdmin && <button className="xm-plan" onClick={() => setPlanOpen(true)}>🗓️ Mon planning</button>}
         <button className="xm-reset" onClick={() => setConfirmReset(true)}>↺ Tout refermer</button>
         <span className="xm-status">
           {!isConfigured ? '📴 Local' : syncErr ? `⚠️ ${errCode}` : online ? '🟢 Partagé en direct' : '🟡 Connexion…'}
@@ -769,6 +772,83 @@ function SellerDetail({ name, stats, todayNum, isAdmin, current, onPick }) {
           </ul>
         </>
       )}
+    </div>
+  )
+}
+
+/* ---------- Planning secret du mois (visible uniquement avec le code) ---------- */
+function Planning({ stats, todayNum, onClose }) {
+  useEffect(() => {
+    const k = e => { if (e.key === 'Escape') onClose() }
+    window.addEventListener('keydown', k); document.body.classList.add('xm-noscroll')
+    return () => { window.removeEventListener('keydown', k); document.body.classList.remove('xm-noscroll') }
+  }, [onClose])
+  let cum = 0, total = 0
+  const rows = []
+  for (let d = 1; d <= DAYS; d++) {
+    const avis = isAvis(d), closed = d === CLOSED_DAY, sat = SATURDAYS.includes(d)
+    const obj = closed ? 0 : avis ? AVIS.days[d] : objectiveOf(d)
+    const t = tierAt(cum + 1), launch = isLaunch(d)
+    const lineEst = avis || closed ? 0 : obj * (0.7 * t.ab + 0.3 * t.c * (launch ? 2 : 1))
+    const est = closed ? 0 : (avis ? AVIS.days[d] : lineEst) + TOP_DAY + (sat ? ENV_TOP + ENV_TEAM : 0)
+    total += est
+    rows.push({ d, avis, closed, sat, obj, t, launch, est, cumStart: cum, phone: inPhone(d), acc: inAcc(d), dd: stats.days[d] })
+    if (!avis && !closed) cum += obj
+  }
+  const extra = PHONE.budget + ACC.budget
+  return (
+    <div className="rc-wrap" onClick={onClose}>
+      <div className="rc pl" onClick={e => e.stopPropagation()} role="dialog" aria-label="Mon planning">
+        <div className="rc-head">
+          <div><b>🗓️ Mon planning du mois</b><small>🔒 Visible uniquement avec le code · ce qui se déclenche chaque jour</small></div>
+          <button className="ss-x" onClick={onClose} aria-label="Fermer">✕</button>
+        </div>
+        <div className="pl-legend">
+          <span className="pl-tag pl-t-top">🏆 +{TOP_DAY} € meilleur vendeur</span>
+          <span className="pl-tag pl-t-x2">🚀 14,99 € doublé</span>
+          <span className="pl-tag pl-t-sat">💰 Samedi {ENV_TOP} € + {ENV_TEAM} €</span>
+          <span className="pl-tag pl-t-avis">⭐ Avis Google</span>
+          <span className="pl-tag pl-t-tel">📱 Téléphones +{PHONE.v} €</span>
+          <span className="pl-tag pl-t-acc">🎧 Accessoires +{ACC.v} €</span>
+        </div>
+        <ul className="pl-list">
+          {rows.map(r => {
+            const dt = dateOf(r.d), past = todayNum && r.d < todayNum, today = r.d === todayNum
+            const dd = r.dd
+            return (
+              <li key={r.d} className={`pl-day ${today ? 'pl-today' : ''} ${past ? 'pl-past' : ''} ${r.closed ? 'pl-closed' : ''} ${r.sat ? 'pl-sat' : ''} ${dt.getDay() === 1 ? 'pl-week' : ''}`}>
+                <div className="pl-date"><b>{DAY_LONG[dt.getDay()].slice(0, 3)}.</b><span>{r.d}</span>{today && <em>auj.</em>}</div>
+                <div className="pl-body">
+                  <div className="pl-obj">
+                    {r.closed ? <b>🎄 Fermé · case de Noël (contenu à me donner)</b>
+                      : r.avis ? <><b>⭐ Challenge Avis Google</b> · objectif {r.obj} avis · 1 avis = {AVIS.v} € (budget {AVIS.days[r.d]} €) · forfaits ne comptent pas</>
+                      : <><b>{r.obj} lignes</b> · ligne {eur(r.t.ab)} / 14,99 € {eur(r.t.c * (r.launch ? 2 : 1))} · cumul prévu {r.cumStart + r.obj}</>}
+                  </div>
+                  {!r.closed && (
+                    <div className="pl-tags">
+                      <span className="pl-tag pl-t-top">🏆 +{TOP_DAY} €</span>
+                      {r.launch && !r.avis && <span className="pl-tag pl-t-x2">🚀 14,99 € ×2</span>}
+                      {r.sat && <span className="pl-tag pl-t-sat">💰 {ENV_TOP} € + {ENV_TEAM} € (surprise)</span>}
+                      {r.avis && <span className="pl-tag pl-t-avis">⭐ avis (surprise)</span>}
+                      {r.phone && <span className="pl-tag pl-t-tel">📱 +{PHONE.v} €/tél.{r.d === PHONE.from ? ' · dévoilé ce jour' : ''}</span>}
+                      {r.acc && <span className="pl-tag pl-t-acc">🎧 +{ACC.v} €/access.{r.d === ACC.from ? ' · dévoilé ce jour' : ''}</span>}
+                      {SPECIAL[r.d] && <span className="pl-tag">✨ {SPECIAL[r.d]}</span>}
+                    </div>
+                  )}
+                  {(past || today) && !r.closed && (
+                    <div className="pl-real">Réel : <b>{dd.M} / {dd.obj}</b> {dd.unit}{dd.reached ? ' ✅' : ''}{dd.winners.length ? ` · 🏆 ${dd.winners.join(', ')}${dd.live ? ' (en cours)' : ''}` : ''}</div>
+                  )}
+                </div>
+                <div className="pl-est">{r.closed ? '—' : `≈ ${Math.round(r.est)} €`}</div>
+              </li>
+            )
+          })}
+        </ul>
+        <div className="pl-foot">
+          <span>Prévu sur le mois (objectifs atteints) : <b>≈ {Math.round(total)} €</b> + téléphones {PHONE.budget} € + accessoires {ACC.budget} € = <b>≈ {Math.round(total + extra)} €</b> / {ENVELOPE} €</span>
+          <small>Estimation des lignes avec 50 % de 9,99 €, 20 % de 12,99 € / 19,99 € et 30 % de 14,99 €.</small>
+        </div>
+      </div>
     </div>
   )
 }
