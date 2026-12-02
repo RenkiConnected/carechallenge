@@ -1255,3 +1255,7 @@ body.xm-noscroll{ overflow:hidden; }
 .sp-cell{ gap:2px; min-width:0; }
 .sp-cell b{ min-width:14px; font-size:.9rem; }
 .sp-btn{ width:21px; height:21px; flex:none; font-size:.85rem; padding:0; }
+
+/* ===== v67 : plus de panneau latéral, la saisie se fait en touchant le prénom ===== */
+.sp{ display:none !important; }
+.xm-modal{ z-index:120; }

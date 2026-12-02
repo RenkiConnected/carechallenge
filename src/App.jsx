@@ -7,7 +7,7 @@ import {
   valD, objectiveOf, boostOf, isUnlocked, unlockAt, isLaunch, rowOf, compute, eur,
 } from './challenge'
 
-const APP_VERSION = 'v66 · Noël 2026 · challenge lignes'
+const APP_VERSION = 'v67 · Noël 2026 · challenge lignes'
 const DOC_ID = 'state'
 const LS_KEY = 'advent_2026_v1'
 const LS_IGNORED = 'advent_2026_ignored' // cases refermées sur CE navigateur uniquement
@@ -309,7 +309,7 @@ export default function App() {
   const battery = Math.min(100, (stats.raw / ENVELOPE) * 100)
 
   return (
-    <div className="xm xm-has-panel">
+    <div className="xm">
       {/* ---------- DÉCOR ---------- */}
       <div className="xm-sky" aria-hidden="true">
         <div className="xm-aurora" />
@@ -488,7 +488,6 @@ export default function App() {
         <Leaderboard stats={stats} sales={sales} isAdmin={isAdmin} todayNum={todayNum} now={now} onChange={changeLine} onAskCode={() => { setAskCode(true); setCodeErr(false) }} />
       </main>
 
-      <SalesPanel stats={stats} sales={sales} isAdmin={isAdmin} todayNum={todayNum} now={now} onChange={changeLine} />
 
       {toast && <div className="xm-toast" role="status">{toast}</div>}
       <div className="xm-notifs" aria-live="polite">
@@ -611,6 +610,9 @@ const CONFETTI = ['🎉', '✨', '⭐', '❄️', '📶', '🎁', '💚']
 function SellSheet({ name, stats, sales, isAdmin, todayNum, now, rank, onChange, onClose, onAskCode }) {
   const maxDay = todayNum || DAYS
   const [day, setDay] = useState(todayNum || DAYS)
+  // code 2208 saisi depuis la fiche : on passe directement sur la veille pour corriger
+  const wasAdmin = useRef(isAdmin)
+  useEffect(() => { if (isAdmin && !wasAdmin.current) setDay(Math.max(1, (todayNum || DAYS + 1) - 1)); wasAdmin.current = isAdmin }, [isAdmin, todayNum])
   const [pops, setPops] = useState([])
   const [bump, setBump] = useState('')
   useEffect(() => {
@@ -678,7 +680,7 @@ function SellSheet({ name, stats, sales, isAdmin, todayNum, now, rank, onChange,
 
         <div className="ss-goal">
           <div className="ss-goal-top">
-            <span>{dd.avis && plans.length ? '⭐ Avis Google de l’équipe' : '📶 Équipe aujourd’hui'}</span>
+            <span>{dd.avis && plans.length ? '⭐ Avis Google de l’équipe' : day === todayNum ? '📶 Équipe aujourd’hui' : `📶 Équipe le ${day} déc.`}</span>
             <b>{dd.M} / {dd.obj || '—'}</b>
           </div>
           <div className="ss-bar"><i style={{ width: `${pct}%` }} /></div>
@@ -713,7 +715,7 @@ function SellSheet({ name, stats, sales, isAdmin, todayNum, now, rank, onChange,
           <span className="ss-mine">{mine > 0 ? <>🔥 <b>{mine}</b> {unit}{pl_(mine)} {day === todayNum ? 'aujourd’hui' : `le ${day} déc.`}</> : day === todayNum ? `Pas encore ${dd.avis ? 'd’avis' : 'de ligne'} aujourd’hui… à toi de jouer 🚀` : `Aucune ${unit === 'avis' ? 'vente' : 'ligne'} le ${day} déc.`}</span>
           <button className="ss-done" onClick={onClose}>C’est noté ✓</button>
         </div>
-        {!isAdmin && <button className="ss-past" onClick={() => { onClose(); onAskCode() }}>🔒 Corriger un jour passé</button>}
+        {!isAdmin && <button className="ss-past" onClick={() => onAskCode()}>🔒 Corriger la veille ou un autre jour</button>}
       </div>
     </div>
   )
