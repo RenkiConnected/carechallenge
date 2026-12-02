@@ -67,7 +67,8 @@ export const rowOf = (sales, d, name) => {
 }
 
 // Calcul complet du challenge à partir des ventes { [jour]: { [prénom]: { a, b, c, p, x } } }
-export function compute(sales) {
+// liveDay : journée en cours → le meilleur vendeur n'est connu qu'à la fin, son bonus n'est pas encore compté
+export function compute(sales, liveDay = 0) {
   const per = Object.fromEntries(TEAM.map(n => [n, { name: n, a: 0, b: 0, c: 0, p: 0, x: 0, lines: 0, lineGain: 0, bonusGain: 0, topGain: 0, topDays: 0, satGain: 0, phoneGain: 0, accGain: 0, raw: 0, gain: 0 }]))
   const days = {}
   let cum = 0
@@ -97,7 +98,8 @@ export function compute(sales) {
     const dayRows = {}
     for (const r of rows) {
       const lineG = (r.a + r.b) * vab + r.c * vc
-      const isWin = winners.some(w => w.name === r.name)
+      const live = d === liveDay
+      const isWin = !live && winners.some(w => w.name === r.name)
       const topG = isWin ? TOP_DAY / winners.length : 0
       const satG = sat && r.l > 0 ? (isWin ? ENV_TOP / winners.length : 0) + (reached ? ENV_TEAM / sellers.length : 0) : 0
       const phoneG = inPhone(d) ? r.p * pRate : 0
@@ -111,7 +113,7 @@ export function compute(sales) {
       dayRows[r.name] = { ...r, lineG, bonusG, topG, satG, phoneG, accG }
     }
     cum += L
-    days[d] = { d, L, obj, reached, vab, vc, P, X, cumAfter: cum, gain: dayGain, rows: dayRows, winners: winners.map(w => w.name) }
+    days[d] = { d, live: d === liveDay, L, obj, reached, vab, vc, P, X, cumAfter: cum, gain: dayGain, rows: dayRows, winners: winners.map(w => w.name) }
   }
   let raw = 0
   for (const p of Object.values(per)) { p.raw = p.lineGain + p.bonusGain; raw += p.raw }

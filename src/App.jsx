@@ -7,7 +7,7 @@ import {
   objectiveOf, boostOf, isUnlocked, unlockAt, isLaunch, rowOf, compute, eur,
 } from './challenge'
 
-const APP_VERSION = 'v58 · Noël 2026 · challenge lignes'
+const APP_VERSION = 'v59 · Noël 2026 · challenge lignes'
 const DOC_ID = 'state'
 const LS_KEY = 'advent_2026_v1'
 const LS_IGNORED = 'advent_2026_ignored' // cases refermées sur CE navigateur uniquement
@@ -298,7 +298,7 @@ export default function App() {
   const today = new Date(now)
   const todayNum = today.getFullYear() === YEAR && today.getMonth() === MONTH ? today.getDate() : 0
   todayRef.current = todayNum
-  const stats = useMemo(() => compute(sales), [sales])
+  const stats = useMemo(() => compute(sales, todayNum), [sales, todayNum])
   const nextLocked = Array.from({ length: DAYS }, (_, i) => i + 1).find(n => !isUnlocked(n, now))
   const bars = Math.min(5, Math.floor((stats.total / GOAL) * 5 + (stats.total > 0 ? 1 : 0)))
   const battery = Math.min(100, (stats.raw / ENVELOPE) * 100)
@@ -673,7 +673,7 @@ function SellSheet({ name, stats, sales, isAdmin, todayNum, now, rank, onChange,
             <b>{dd.L} / {dd.obj || '—'}</b>
           </div>
           <div className="ss-bar"><i style={{ width: `${pct}%` }} /></div>
-          <small>{dd.obj ? (left ? `Plus que ${left} ligne${left > 1 ? 's' : ''} pour l’objectif du jour 💪` : 'Objectif du jour atteint ✅') : 'Boutique fermée'}{dd.winners.includes(name) ? ' · 🏆 meilleur vendeur du jour' : ''}</small>
+          <small>{dd.obj ? (left ? `Plus que ${left} ligne${left > 1 ? 's' : ''} pour l’objectif du jour 💪` : 'Objectif du jour atteint ✅') : 'Boutique fermée'}{dd.winners.includes(name) ? (dd.live ? ` · 🏆 en tête aujourd’hui (+${TOP_DAY} € si ça tient jusqu’au soir)` : ' · 🏆 meilleur vendeur du jour') : ''}</small>
         </div>
 
         <div className={`ss-sims ${extras.length ? 'ss-sims-x' : ''}`}>
@@ -790,7 +790,7 @@ function Recap({ stats, todayNum, onClose }) {
                   <td className="rc-strong">{dd.L}</td>
                   <td>{dd.obj ? `${dd.obj}${dd.reached ? ' ✅' : ''}` : 'fermé'}</td>
                   <td>{eur(dd.vab)} · {eur(dd.vc)}</td>
-                  <td>{dd.winners.join(', ') || '·'}</td>
+                  <td>{dd.winners.join(', ') || '·'}{dd.live && dd.winners.length ? ' (en cours)' : ''}</td>
                   <td>{eur(dd.gain * sc)}</td>
                 </tr>) })}
             </tbody>
