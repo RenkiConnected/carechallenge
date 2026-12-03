@@ -7,7 +7,7 @@ import {
   valD, objectiveOf, boostOf, isUnlocked, unlockAt, isLaunch, rowOf, compute, eur,
 } from './challenge'
 
-const APP_VERSION = 'v72 · Noël 2026 · challenge lignes'
+const APP_VERSION = 'v73 · Noël 2026 · challenge lignes'
 const DOC_ID = 'state'
 const LS_KEY = 'advent_2026_v1'
 const LS_IGNORED = 'advent_2026_ignored' // cases refermées sur CE navigateur uniquement
@@ -687,7 +687,7 @@ function SellSheet({ name, stats, sales, isAdmin, todayNum, now, rank, onChange,
             <b>{dd.M} / {dd.obj || '—'}</b>
           </div>
           <div className="ss-bar"><i style={{ width: `${pct}%` }} /></div>
-          <small>{dd.obj ? (left ? `Plus que ${left} ${unit}${pl_(left)} pour l’objectif du jour 💪` : 'Objectif du jour atteint ✅') : 'Boutique fermée'}{dd.winners.includes(name) ? (dd.live ? ` · 🏆 en tête aujourd’hui (+${TOP_DAY} € si ça tient jusqu’au soir)` : ' · 🏆 meilleur vendeur du jour') : ''}</small>
+          <small>{dd.obj ? (left ? `Plus que ${left} ${unit}${pl_(left)} pour l’objectif du jour 💪` : 'Objectif du jour atteint ✅') : 'Boutique fermée'}{dd.winners.includes(name) ? (dd.live ? ` · 🏆 en tête aujourd’hui : +${TOP_DAY} € en direct (peut changer si quelqu’un passe devant)` : ' · 🏆 meilleur vendeur du jour') : ''}</small>
         </div>
 
         {dd.avis && plans.length > 0 && <div className="ss-avis">⭐ Challenge Avis Google : <b>1 avis = {AVIS.v} €</b> · reste {eur(dd.avisLeft)} dans le budget du jour · les forfaits ne comptent pas aujourd’hui</div>}
@@ -763,8 +763,7 @@ function SellerDetail({ name, stats, todayNum, isAdmin, current, onPick }) {
                   </div>
                   <div className="sd-gain">
                     {eur((r.lineG + r.bonusG) * stats.scale)}
-                    {r.topG > 0 && <small>🏆 +{eur(r.topG * stats.scale)}</small>}
-                    {dd.live && dd.winners.includes(name) && <small>🏆 en tête</small>}
+                    {r.topG > 0 && <small>🏆 +{eur(r.topG * stats.scale)}{dd.live ? ' en direct' : ''}</small>}
                   </div>
                 </li>
               )
