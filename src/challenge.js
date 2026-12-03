@@ -77,9 +77,10 @@ export const rowOf = (sales, d, name) => {
 
 // Calcul complet du challenge à partir des ventes { [jour]: { [prénom]: { a, b, c, p, x } } }
 // liveDay : journée en cours → le meilleur vendeur n'est connu qu'à la fin, son bonus n'est pas encore compté
-// Place au classement : ex æquo (mêmes gains, mêmes lignes, même montant de forfaits) possibles
-// uniquement sur le podium (1er, 2e, 3e) ; au-delà, numérotation normale.
-const sameScore = (x, y) => Math.round(x.gain * 100) === Math.round(y.gain * 100) && x.lines + x.g === y.lines + y.g && x.amt === y.amt
+// Classement = performance : 1) nombre de lignes (+ avis), 2) à égalité, valeur des forfaits
+// (14,99 > 19,99 smartphone > 12,99 > 9,99). Les gains/bonus ne comptent PAS pour la place.
+// Ex æquo (mêmes lignes ET même valeur de forfaits) possibles uniquement sur le podium.
+const sameScore = (x, y) => x.lines + x.g === y.lines + y.g && x.amt === y.amt
 function rankPlaces(list) {
   list.forEach((p, i) => { const prev = list[i - 1]; p.place = prev && prev.place <= 3 && sameScore(p, prev) ? prev.place : i + 1 })
   return list
@@ -156,7 +157,7 @@ export function compute(sales, liveDay = 0) {
     per, days, total: cum, raw, scale, paid: Math.min(raw, cap), shown: Math.min(raw, ENVELOPE),
     tier, toNextTier: Number.isFinite(tier.to) ? tier.to - cum : 0,
     phoneLeft, accLeft,
-    ranking: rankPlaces(Object.values(per).sort((x, y) => Math.round(y.gain * 100) - Math.round(x.gain * 100) || y.lines + y.g - x.lines - x.g || y.amt - x.amt || x.name.localeCompare(y.name))),
+    ranking: rankPlaces(Object.values(per).sort((x, y) => (y.lines + y.g) - (x.lines + x.g) || y.amt - x.amt || Math.round(y.gain * 100) - Math.round(x.gain * 100) || x.name.localeCompare(y.name))),
   }
 }
 
