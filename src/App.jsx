@@ -7,7 +7,7 @@ import {
   valD, objectiveOf, boostOf, isUnlocked, unlockAt, isLaunch, rowOf, compute, eur,
 } from './challenge'
 
-const APP_VERSION = 'v70 · Noël 2026 · challenge lignes'
+const APP_VERSION = 'v72 · Noël 2026 · challenge lignes'
 const DOC_ID = 'state'
 const LS_KEY = 'advent_2026_v1'
 const LS_IGNORED = 'advent_2026_ignored' // cases refermées sur CE navigateur uniquement
@@ -587,10 +587,10 @@ function Leaderboard({ stats, sales, isAdmin, todayNum, now, onChange, onAskCode
           const tr = todayNum ? rowOf(sales, todayNum, p.name) : { a: 0, b: 0, c: 0, g: 0 }
           const tl = tr.a + tr.b + tr.c + tr.d + tr.g
           return (
-            <li key={p.name} className={`lb-row ${p.place <= 3 && p.gain > 0 ? 'lb-top' : ''} ${canSell ? 'lb-tap' : ''}`}
+            <li key={p.name} className={`lb-row ${p.place <= 3 && p.lines + p.g > 0 ? 'lb-top' : ''} ${canSell ? 'lb-tap' : ''}`}
               onClick={canSell ? () => setWho(p.name) : undefined} role={canSell ? 'button' : undefined} tabIndex={canSell ? 0 : undefined}
               onKeyDown={canSell ? e => { if (e.key === 'Enter') setWho(p.name) } : undefined}>
-              <span className="lb-rank">{p.gain > 0 && medals[p.place - 1] ? medals[p.place - 1] : p.place}</span>
+              <span className="lb-rank">{p.lines + p.g > 0 && medals[p.place - 1] ? medals[p.place - 1] : p.place}</span>
               <span className="lb-name">{td && td.winners.includes(p.name) ? '🏆 ' : ''}{p.name}{tl > 0 && <em className="lb-today">+{tl} auj.</em>}</span>
               <span className="lb-lines">{p.lines} <small>ligne{p.lines > 1 ? 's' : ''}</small></span>
               <span className="lb-gain">{eur(p.gain)}{p.bonusGain > 0 && <small>{eur(p.lineGain * stats.scale)} + {eur(p.bonusGain * stats.scale)} {p.topGain > 0 ? '🏆' : '🎁'}</small>}</span>
@@ -847,6 +847,9 @@ function Planning({ stats, todayNum, onClose }) {
         <div className="pl-foot">
           <span>Prévu sur le mois (objectifs atteints) : <b>≈ {Math.round(total)} €</b> + téléphones {PHONE.budget} € + accessoires {ACC.budget} € = <b>≈ {Math.round(total + extra)} €</b> / {ENVELOPE} €</span>
           <small>Estimation des lignes avec 50 % de 9,99 €, 20 % de 12,99 € / 19,99 € et 30 % de 14,99 €.</small>
+        </div>
+        <div className="rc-actions">
+          <button className="ss-done" onClick={() => { const t = document.title; document.title = 'Planning-challenge-Noel-2026'; document.body.classList.add('xm-print-plan'); window.print(); setTimeout(() => { document.title = t; document.body.classList.remove('xm-print-plan') }, 500) }}>📄 Télécharger en PDF</button>
         </div>
       </div>
     </div>
