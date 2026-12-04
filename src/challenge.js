@@ -58,6 +58,11 @@ export const inAcc = d => d >= ACC.from && d <= ACC.to
 // Budget non consommé : il reste dans l'enveloppe et profite aux forfaits / téléphones / accessoires.
 export const AVIS = { v: 1, days: { 10: 25, 16: 35, 22: 45, 30: 60 } }
 export const isAvis = d => !!AVIS.days[d]
+// Journées surprise boostées (financées par le budget non consommé des jours précédents) :
+// c = gain d'une ligne 14,99 € ce jour-là, g = gain par avis Google (en plus des forfaits), budget = plafond du surcoût.
+// 4 déc. : non consommé du 1er au 3 déc. = 135,60 € prévus - 78 € réels ≈ 57 €.
+export const BOOSTS = { 4: { c: 10, g: 1, budget: 57 } }
+export const isBoost = d => !!BOOSTS[d]
 
 export const boostOf = d => {
   if (d === CLOSED_DAY) return null
@@ -87,21 +92,28 @@ function rankPlaces(list) {
 }
 
 export function compute(sales, liveDay = 0) {
-  const per = Object.fromEntries(TEAM.map(n => [n, { name: n, a: 0, b: 0, c: 0, p: 0, x: 0, g: 0, d: 0, lines: 0, lineGain: 0, bonusGain: 0, topGain: 0, topDays: 0, satGain: 0, phoneGain: 0, accGain: 0, avisGain: 0, amt: 0, raw: 0, gain: 0 }]))
+  const per = Object.fromEntries(TEAM.map(n => [n, { name: n, a: 0, b: 0, c: 0, p: 0, x: 0, g: 0, gb: 0, d: 0, lines: 0, lineGain: 0, bonusGain: 0, topGain: 0, topDays: 0, satGain: 0, phoneGain: 0, accGain: 0, avisGain: 0, amt: 0, raw: 0, gain: 0 }]))
   const days = {}
   let cum = 0
   let phoneLeft = PHONE.budget, accLeft = ACC.budget
   for (let d = 1; d <= DAYS; d++) {
     const avis = isAvis(d)
     // jour « Avis Google » : les forfaits ne comptent pas (ni gain, ni montée des paliers)
-    const rows = TEAM.map(name => { const r = rowOf(sales, d, name); return avis ? { name, ...r, a: 0, b: 0, c: 0, d: 0, l: 0, m: r.g } : { name, ...r, g: 0, l: r.a + r.b + r.c + r.d, m: r.a + r.b + r.c + r.d } })
+    const rows = TEAM.map(name => { const r = rowOf(sales, d, name); return avis ? { name, ...r, a: 0, b: 0, c: 0, d: 0, l: 0, m: r.g } : { name, ...r, g: 0, gb: BOOSTS[d] ? r.g : 0, l: r.a + r.b + r.c + r.d, m: r.a + r.b + r.c + r.d } })
     const L = rows.reduce((s, r) => s + r.l, 0)
     // valeur moyenne d'une ligne sur la plage [cum+1 .. cum+L] (l'ordre exact dans la journée n'est pas connu)
     let sab = 0, sc = 0, sd = 0
     for (let k = cum + 1; k <= cum + L; k++) { const t = tierAt(k); sab += t.ab; sc += t.c; sd += valD(t) }
     const t0 = tierAt(cum + 1)
     const vab = L ? sab / L : t0.ab
-    const vc = (L ? sc / L : t0.c) * (isLaunch(d) ? 2 : 1)
+    const vcBase = (L ? sc / L : t0.c) * (isLaunch(d) ? 2 : 1)
+    // journée boostée : surcoût (14,99 € porté à c € + avis à g €) plafonné au budget du boost, au prorata
+    const bo = BOOSTS[d]
+    const C = rows.reduce((s, r) => s + r.c, 0), GB = bo ? rows.reduce((s, r) => s + (r.gb || 0), 0) : 0
+    const boostCost = bo ? C * Math.max(0, bo.c - vcBase) + GB * bo.g : 0
+    const bf = bo && boostCost > bo.budget ? bo.budget / boostCost : 1
+    const vc = bo ? vcBase + Math.max(0, bo.c - vcBase) * bf : vcBase
+    const gbRate = bo ? bo.g * bf : 0
     const vd = L ? sd / L : valD(t0)
     const G = avis ? rows.reduce((s, r) => s + r.g, 0) : 0
     const M = avis ? G : L
@@ -135,17 +147,17 @@ export function compute(sales, liveDay = 0) {
       const satG = sat && r.m > 0 ? (isWin ? Math.ceil(ENV_TOP / winners.length) : 0) + (reached ? Math.ceil(ENV_TEAM / sellers.length) : 0) : 0
       const phoneG = inPhone(d) ? r.p * pRate : 0
       const accG = inAcc(d) ? r.x * xRate : 0
-      const avisG = r.g * gRate
+      const avisG = r.g * gRate + (r.gb || 0) * gbRate
       const bonusG = topG + satG + phoneG + accG + avisG
       const pp = per[r.name]
-      pp.a += r.a; pp.b += r.b; pp.c += r.c; pp.d += r.d; pp.p += r.p; pp.x += r.x; pp.g += r.g; pp.lines += r.l; pp.amt += amt(r)
+      pp.a += r.a; pp.b += r.b; pp.c += r.c; pp.d += r.d; pp.p += r.p; pp.x += r.x; pp.g += r.g; pp.gb += r.gb || 0; pp.lines += r.l; pp.amt += amt(r)
       pp.lineGain += lineG; pp.bonusGain += bonusG
       pp.topGain += topG; pp.topDays += isWin ? 1 : 0; pp.satGain += satG; pp.phoneGain += phoneG; pp.accGain += accG; pp.avisGain += avisG
       dayGain += lineG + bonusG
       dayRows[r.name] = { ...r, lineG, bonusG, topG, satG, phoneG, accG, avisG }
     }
     cum += L
-    days[d] = { d, live: d === liveDay, avis, G, M, unit: avis ? 'avis' : 'lignes', avisLeft: avis ? AVIS.days[d] - G * gRate : 0, L, obj, reached, vab, vc, vd, P, X, cumAfter: cum, gain: dayGain, rows: dayRows, winners: winners.map(w => w.name) }
+    days[d] = { d, live: d === liveDay, avis, G, M, unit: avis ? 'avis' : 'lignes', avisLeft: avis ? AVIS.days[d] - G * gRate : 0, boost: bo ? { ...bo, left: bo.budget - boostCost * bf, GB } : null, L, obj, reached, vab, vc, vd, P, X, cumAfter: cum, gain: dayGain, rows: dayRows, winners: winners.map(w => w.name) }
   }
   let raw = 0
   for (const p of Object.values(per)) { p.raw = p.lineGain + p.bonusGain; raw += p.raw }
