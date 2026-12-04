@@ -1340,3 +1340,14 @@ body.xm-noscroll{ overflow:hidden; }
   .xm-print-plan .pl-date span{ font-size:1.1rem; }
   .xm-print-plan .pl-obj, .xm-print-plan .pl-real{ font-size:.78rem; }
 }
+
+/* ===== v74 : journée surprise boostée ===== */
+.xm-boost{ margin:0 0 12px; padding:12px 14px; border-radius:16px; text-align:center; display:flex; flex-direction:column; gap:4px;
+  background:linear-gradient(110deg,#ff7a59,#e0569b 45%,#6a3dff); color:#fff; box-shadow:0 8px 24px rgba(224,86,155,.35);
+  animation:xmBoost 2.4s ease-in-out infinite; }
+.xm-boost b{ font-weight:900; }
+.xm-boost > b{ font-size:1.05rem; letter-spacing:.03em; }
+.xm-boost span{ font-size:.82rem; }
+@keyframes xmBoost{ 0%,100%{ transform:scale(1); filter:brightness(1) } 50%{ transform:scale(1.015); filter:brightness(1.12) } }
+.ss .xm-boost{ margin:-4px 0 12px; }
+@media (prefers-reduced-motion:reduce){ .xm-boost{ animation:none } }
