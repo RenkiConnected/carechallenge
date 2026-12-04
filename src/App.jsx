@@ -3,11 +3,11 @@ import { createPortal } from 'react-dom'
 import { db, isConfigured, doc, setDoc, onSnapshot } from './firebase'
 import {
   YEAR, MONTH, DAYS, ENVELOPE, GOAL, TEAM, PLANS, TIERS, LAUNCH_END, CLOSED_DAY, ENV_TOP, ENV_TEAM,
-  TOP_DAY, PHONE, ACC, inPhone, inAcc, tierAt, AVIS, isAvis,
+  TOP_DAY, PHONE, ACC, inPhone, inAcc, tierAt, AVIS, isAvis, BOOSTS, isBoost,
   valD, objectiveOf, boostOf, isUnlocked, unlockAt, isLaunch, rowOf, compute, eur,
 } from './challenge'
 
-const APP_VERSION = 'v73 · Noël 2026 · challenge lignes'
+const APP_VERSION = 'v74 · Noël 2026 · challenge lignes'
 const DOC_ID = 'state'
 const LS_KEY = 'advent_2026_v1'
 const LS_IGNORED = 'advent_2026_ignored' // cases refermées sur CE navigateur uniquement
@@ -19,7 +19,10 @@ const EXTRAS = [
 ]
 // Jour surprise « Avis Google » : la carte avis remplace les forfaits (dévoilée à l'ouverture de la case)
 const AVIS_PLAN = { k: 'g', ico: '⭐', price: 'Avis', data: 'avis Google' }
-const plansOf = (d, now) => isAvis(d) ? (isUnlocked(d, now) ? [AVIS_PLAN] : []) : PLANS
+const plansOf = (d, now) => isAvis(d) ? (isUnlocked(d, now) ? [AVIS_PLAN] : []) : isBoost(d) && isUnlocked(d, now) ? [...PLANS, AVIS_PLAN] : PLANS
+const BoostBanner = ({ d }) => (
+  <div className="xm-boost"><b>🚀 JOURNÉE SURPRISE BOOSTÉE !</b><span>Aujourd’hui la ligne <b>14,99 €</b> rapporte <b>{BOOSTS[d].c} €</b> · chaque <b>avis Google</b> rapporte <b>{BOOSTS[d].g} €</b> en plus de tes forfaits</span></div>
+)
 const ADMIN_CODE = '2208'
 
 const WEEK = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim']
@@ -581,6 +584,7 @@ function Leaderboard({ stats, sales, isAdmin, todayNum, now, onChange, onAskCode
   return (
     <section className="lb">
       <h2 className="lb-title">🏆 Classement</h2>
+      {todayNum > 0 && isBoost(todayNum) && isUnlocked(todayNum, now) && <BoostBanner d={todayNum} />}
       {canSell && <div className="lb-hint">👆 Touche ton prénom pour ajouter tes lignes du jour</div>}
       <ol className="lb-list">
         {stats.ranking.map((p, i) => {
@@ -635,7 +639,7 @@ function SellSheet({ name, stats, sales, isAdmin, todayNum, now, rank, onChange,
   const cards = [...plans, ...extras]
   const t = tierAt(stats.total + 1)
   const launch = isLaunch(day)
-  const valueOf = k => k === 'c' ? t.c * (launch ? 2 : 1) : k === 'p' ? PHONE.v : k === 'x' ? ACC.v : k === 'g' ? AVIS.v : k === 'd' ? valD(t) : t.ab
+  const valueOf = k => k === 'c' ? (isBoost(day) ? BOOSTS[day].c : t.c * (launch ? 2 : 1)) : k === 'g' && isBoost(day) ? BOOSTS[day].g : k === 'p' ? PHONE.v : k === 'x' ? ACC.v : k === 'g' ? AVIS.v : k === 'd' ? valD(t) : t.ab
   const pct = dd.obj ? Math.min(100, Math.round(dd.M / dd.obj * 100)) : 0
   const left = Math.max(0, (dd.obj || 0) - dd.M)
   const pl_ = n => n > 1 && unit !== 'avis' ? 's' : ''
@@ -690,6 +694,7 @@ function SellSheet({ name, stats, sales, isAdmin, todayNum, now, rank, onChange,
           <small>{dd.obj ? (left ? `Plus que ${left} ${unit}${pl_(left)} pour l’objectif du jour 💪` : 'Objectif du jour atteint ✅') : 'Boutique fermée'}{dd.winners.includes(name) ? (dd.live ? ` · 🏆 en tête aujourd’hui : +${TOP_DAY} € en direct (peut changer si quelqu’un passe devant)` : ' · 🏆 meilleur vendeur du jour') : ''}</small>
         </div>
 
+        {isBoost(day) && plans.length > 3 && <BoostBanner d={day} />}
         {dd.avis && plans.length > 0 && <div className="ss-avis">⭐ Challenge Avis Google : <b>1 avis = {AVIS.v} €</b> · reste {eur(dd.avisLeft)} dans le budget du jour · les forfaits ne comptent pas aujourd’hui</div>}
         {cards.length === 0 && <div className="ss-wait">🎁 La case du jour s’ouvre à 9h00…</div>}
         <div className={`ss-sims ${cards.length === 1 ? 'ss-sims-1' : cards.length % 2 === 0 ? 'ss-sims-x' : ''}`}>
@@ -699,7 +704,7 @@ function SellSheet({ name, stats, sales, isAdmin, todayNum, now, rank, onChange,
                 <span className="ss-chip" />
                 <span className="ss-price">{pl.ico ? `${pl.ico} ` : ''}{pl.price}</span>
                 <span className="ss-data">{pl.data}</span>
-                <span className="ss-val">+{eur(valueOf(pl.k)).replace(',00', '')}{pl.k === 'c' && launch ? ' (doublé)' : ''}</span>
+                <span className="ss-val">+{eur(valueOf(pl.k)).replace(',00', '')}{pl.k === 'c' && isBoost(day) ? ' 🚀' : pl.k === 'c' && launch ? ' (doublé)' : ''}</span>
                 <span className="ss-tap">＋ ajouter</span>
               </button>
               <span className={`ss-count ${r[pl.k] ? 'on' : ''}`}>{r[pl.k]}</span>
@@ -728,7 +733,7 @@ function SellSheet({ name, stats, sales, isAdmin, todayNum, now, rank, onChange,
 /* ---------- Détail des ventes d'un vendeur, jour par jour ---------- */
 const DETAIL_KEYS = [
   { k: 'a', lbl: '9,99 €', cls: 'a' }, { k: 'b', lbl: '12,99 €', cls: 'b' }, { k: 'c', lbl: '14,99 €', cls: 'c' },
-  { k: 'd', lbl: '19,99 € 📱', cls: 'd' }, { k: 'g', lbl: '⭐ avis', cls: 'g' }, { k: 'p', lbl: 'tél.', cls: 'p' }, { k: 'x', lbl: 'access.', cls: 'x' },
+  { k: 'd', lbl: '19,99 € 📱', cls: 'd' }, { k: 'g', lbl: '⭐ avis', cls: 'g' }, { k: 'gb', lbl: '⭐ avis', cls: 'g' }, { k: 'p', lbl: 'tél.', cls: 'p' }, { k: 'x', lbl: 'access.', cls: 'x' },
 ]
 function SellerDetail({ name, stats, todayNum, isAdmin, current, onPick }) {
   const last = todayNum || DAYS
@@ -826,7 +831,8 @@ function Planning({ stats, todayNum, onClose }) {
                   {!r.closed && (
                     <div className="pl-tags">
                       <span className="pl-tag pl-t-top">🏆 +{TOP_DAY} €</span>
-                      {r.launch && !r.avis && <span className="pl-tag pl-t-x2">🚀 14,99 € ×2</span>}
+                      {r.launch && !r.avis && !isBoost(r.d) && <span className="pl-tag pl-t-x2">🚀 14,99 € ×2</span>}
+                      {isBoost(r.d) && <span className="pl-tag pl-t-sat">🚀 Boost surprise : 14,99 € = {BOOSTS[r.d].c} € · avis +{BOOSTS[r.d].g} € (budget {BOOSTS[r.d].budget} €{dd.boost ? `, reste ${eur(dd.boost.left)}` : ''})</span>}
                       {r.sat && <span className="pl-tag pl-t-sat">💰 {ENV_TOP} € + {ENV_TEAM} € (surprise)</span>}
                       {r.avis && <span className="pl-tag pl-t-avis">⭐ avis (surprise)</span>}
                       {r.phone && <span className="pl-tag pl-t-tel">📱 +{PHONE.v} €/tél.{r.d === PHONE.from ? ' · dévoilé ce jour' : ''}</span>}
@@ -874,7 +880,9 @@ function Recap({ stats, todayNum, onClose }) {
     ...(any('satGain') ? [{ k: 'satGain', t: 'Samedis' }] : []),
     ...(any('p') ? [{ k: 'p', t: 'Tél.', n: true }, { k: 'phoneGain', t: 'Gains tél.' }] : []),
     ...(any('x') ? [{ k: 'x', t: 'Access.', n: true }, { k: 'accGain', t: 'Gains access.' }] : []),
-    ...(any('g') ? [{ k: 'g', t: 'Avis Google', n: true }, { k: 'avisGain', t: 'Gains avis' }] : []),
+    ...(any('g') ? [{ k: 'g', t: 'Avis Google', n: true }] : []),
+    ...(any('gb') ? [{ k: 'gb', t: 'Avis (boost)', n: true }] : []),
+    ...(any('g') || any('gb') ? [{ k: 'avisGain', t: 'Gains avis' }] : []),
   ]
   const lastDay = todayNum || DAYS
   const dayList = Array.from({ length: lastDay }, (_, i) => i + 1).filter(d => stats.days[d].M > 0 || stats.days[d].obj > 0)
@@ -1026,7 +1034,7 @@ function Unbox({ data, stats, onClose }) {
   const before = stats.days[n - 1] ? stats.days[n - 1].cumAfter : 0
   const tv = tierAt(before + 1)
   const vab = dd.L ? dd.vab : tv.ab
-  const vc = dd.L ? dd.vc : tv.c * (launch ? 2 : 1)
+  const vc = isBoost(n) ? BOOSTS[n].c : dd.L ? dd.vc : tv.c * (launch ? 2 : 1)
   const phoneDay = inPhone(n), accDay = inAcc(n)
   const avisDay = isAvis(n)
   const [canClose, setCanClose] = useState(false)
@@ -1110,6 +1118,7 @@ function Unbox({ data, stats, onClose }) {
             {isSat ? <div className="ub-satbadge">💰 SAMEDI SURPRISE · {ENV_TOP + ENV_TEAM} €</div>
               : avisDay ? <div className="ub-satbadge ub-avisbadge">⭐ SURPRISE · CHALLENGE AVIS GOOGLE</div>
               : <div className="ub-title">{special || '🏆 Meilleur vendeur du jour'}</div>}
+            {isBoost(n) && <div className="ub-surprise">🚀 <b>Journée surprise boostée !</b> La ligne <b>14,99 €</b> rapporte <b>{BOOSTS[n].c} €</b> et chaque <b>avis Google</b> rapporte <b>{BOOSTS[n].g} €</b> en plus de tes forfaits.</div>}
             {avisDay && <div className="ub-surprise">⭐ Aujourd’hui ce sont les <b>avis Google</b> qui comptent : <b>1 avis = {AVIS.v} €</b>, jusqu’à {AVIS.days[n]} € pour l’équipe. Les forfaits ne comptent pas aujourd’hui.</div>}
             <div className="ub-boost">{isSat ? `${ENV_TOP} € au meilleur vendeur du jour + ${ENV_TEAM} € partagés si l’objectif de ${dd.obj} lignes est atteint · en plus des +${TOP_DAY} €` : `+${TOP_DAY} € pour le meilleur vendeur de la journée`}</div>
             {phoneDay && <div className="ub-surprise">📱 SURPRISE : <b>+{PHONE.v} € par téléphone vendu</b> jusqu’au {PHONE.to} décembre · reste {eur(stats.phoneLeft)} dans l’enveloppe</div>}
@@ -1121,7 +1130,7 @@ function Unbox({ data, stats, onClose }) {
                 <div><span>💰 Reste aujourd’hui</span><b>{eur(dd.avisLeft)}</b></div>
               </> : <>
                 <div><span>📶 Ligne 200 / 300 Go</span><b>{eur(vab)}</b></div>
-                <div><span>🌍 Ligne 350 Go Monde</span><b>{eur(vc)}{launch ? ' (×2)' : ''}</b></div>
+                <div><span>🌍 Ligne 350 Go Monde</span><b>{eur(vc)}{isBoost(n) ? ' 🚀 boost' : launch ? ' (×2)' : ''}</b></div>
                 <div><span>📱 Ligne 19,99 € + smartphone</span><b>{eur(dd.L ? dd.vd : valD(tv))}</b></div>
               </>}
               <div><span>💶 Gagné aujourd’hui</span><b>{eur(dd.gain * stats.scale)}</b></div>
