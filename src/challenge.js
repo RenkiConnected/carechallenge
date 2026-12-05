@@ -61,7 +61,10 @@ export const isAvis = d => !!AVIS.days[d]
 // Journées surprise boostées (financées par le budget non consommé des jours précédents) :
 // c = gain d'une ligne 14,99 € ce jour-là, g = gain par avis Google (en plus des forfaits), budget = plafond du surcoût.
 // 4 déc. : non consommé du 1er au 3 déc. = 135,60 € prévus - 78 € réels ≈ 57 €.
-export const BOOSTS = { 4: { c: 10, g: 1, budget: 57 } }
+// 6 déc. (dimanche) : avis Google +1 € en plus du challenge en cours (pas de boost 14,99 €) ;
+//   budget = non consommé du 1er au 4 déc. = 180,80 € prévus - 119 € réels ≈ 61 €.
+export const BOOSTS = { 4: { c: 10, g: 1, budget: 57 }, 6: { g: 1, budget: 61 } }
+export const boostC = d => !!BOOSTS[d] && BOOSTS[d].c != null
 export const isBoost = d => !!BOOSTS[d]
 
 export const boostOf = d => {
@@ -110,9 +113,9 @@ export function compute(sales, liveDay = 0) {
     // journée boostée : surcoût (14,99 € porté à c € + avis à g €) plafonné au budget du boost, au prorata
     const bo = BOOSTS[d]
     const C = rows.reduce((s, r) => s + r.c, 0), GB = bo ? rows.reduce((s, r) => s + (r.gb || 0), 0) : 0
-    const boostCost = bo ? C * Math.max(0, bo.c - vcBase) + GB * bo.g : 0
+    const boostCost = bo ? (bo.c != null ? C * Math.max(0, bo.c - vcBase) : 0) + GB * bo.g : 0
     const bf = bo && boostCost > bo.budget ? bo.budget / boostCost : 1
-    const vc = bo ? vcBase + Math.max(0, bo.c - vcBase) * bf : vcBase
+    const vc = bo && bo.c != null ? vcBase + Math.max(0, bo.c - vcBase) * bf : vcBase
     const gbRate = bo ? bo.g * bf : 0
     const vd = L ? sd / L : valD(t0)
     const G = avis ? rows.reduce((s, r) => s + r.g, 0) : 0
