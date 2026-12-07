@@ -7,7 +7,7 @@ import {
   valD, objectiveOf, boostOf, isUnlocked, unlockAt, isLaunch, rowOf, compute, eur,
 } from './challenge'
 
-const APP_VERSION = 'v75 · Noël 2026 · challenge lignes'
+const APP_VERSION = 'v76 · Noël 2026 · challenge lignes'
 const DOC_ID = 'state'
 const LS_KEY = 'advent_2026_v1'
 const LS_IGNORED = 'advent_2026_ignored' // cases refermées sur CE navigateur uniquement
@@ -85,6 +85,7 @@ export default function App() {
   const [isAdmin, setIsAdmin] = useState(() => { try { return localStorage.getItem(LS_ADMIN) === '1' } catch { return false } })
   const [askCode, setAskCode] = useState(false)
   const [planOpen, setPlanOpen] = useState(false)
+  const [extOpen, setExtOpen] = useState(false)
   const [code, setCode] = useState('')
   const [codeErr, setCodeErr] = useState(false)
   const submitCode = e => {
@@ -505,11 +506,13 @@ export default function App() {
       </div>
 
       {isAdmin && planOpen && createPortal(<Planning stats={stats} todayNum={todayNum} onClose={() => setPlanOpen(false)} />, document.body)}
+      {isAdmin && extOpen && createPortal(<Extraction stats={stats} todayNum={todayNum} onClose={() => setExtOpen(false)} />, document.body)}
       <footer className="xm-footer">
         {isAdmin
           ? <button className="xm-lock xm-lock-on" onClick={leaveAdmin} title="Verrouiller les jours passés" aria-label="Verrouiller les jours passés">🔓</button>
           : <button className="xm-lock" onClick={() => { setAskCode(true); setCodeErr(false) }} title="Corriger un jour passé" aria-label="Corriger un jour passé">🔒</button>}
         {isAdmin && <button className="xm-plan" onClick={() => setPlanOpen(true)}>🗓️ Mon planning</button>}
+        {isAdmin && <button className="xm-plan" onClick={() => setExtOpen(true)}>📥 Extraction</button>}
         <button className="xm-reset" onClick={() => setConfirmReset(true)}>↺ Tout refermer</button>
         <span className="xm-status">
           {!isConfigured ? '📴 Local' : syncErr ? `⚠️ ${errCode}` : online ? '🟢 Partagé en direct' : '🟡 Connexion…'}
@@ -579,6 +582,7 @@ function Leaderboard({ stats, sales, isAdmin, todayNum, now, onChange, onAskCode
   const medals = ['🥇', '🥈', '🥉']
   const [who, setWho] = useState(null)
   const [recap, setRecap] = useState(false)
+  const [ext, setExt] = useState(false)
   const canSell = todayNum > 0 || isAdmin
   const rankOf = Object.fromEntries(stats.ranking.map(p => [p.name, p.place - 1]))
   const td = todayNum ? stats.days[todayNum] : null
@@ -606,7 +610,9 @@ function Leaderboard({ stats, sales, isAdmin, todayNum, now, onChange, onAskCode
       </ol>
       {stats.scale < 1 && <div className="lb-note">Gains ajustés au prorata pour rester dans l’enveloppe de {ENVELOPE} €.</div>}
       <button className="lb-recap" onClick={() => setRecap(true)}>📋 Récap du mois · extraction</button>
+      {isAdmin && <button className="lb-recap lb-ext" onClick={() => setExt(true)}>🔒 Extraction détaillée · qui a fait quoi</button>}
       {recap && createPortal(<Recap stats={stats} todayNum={todayNum} onClose={() => setRecap(false)} />, document.body)}
+      {isAdmin && ext && createPortal(<Extraction stats={stats} todayNum={todayNum} onClose={() => setExt(false)} />, document.body)}
       {who && createPortal(<SellSheet key={who} name={who} stats={stats} sales={sales} isAdmin={isAdmin} todayNum={todayNum} now={now} rank={rankOf[who]}
         onChange={onChange} onClose={() => setWho(null)} onAskCode={onAskCode} />, document.body)}
     </section>
@@ -957,6 +963,81 @@ function Recap({ stats, todayNum, onClose }) {
         <div className="rc-actions">
           <button className="ss-done" onClick={download}>⬇️ Télécharger (Excel)</button>
           <button className="rc-print" onClick={() => window.print()}>🖨️ Imprimer</button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/* ---------- Extraction détaillée (code admin) : qui a fait quoi, jour par jour ou global ---------- */
+function Extraction({ stats, todayNum, onClose }) {
+  useEffect(() => {
+    const k = e => { if (e.key === 'Escape') onClose() }
+    window.addEventListener('keydown', k); document.body.classList.add('xm-noscroll')
+    return () => { window.removeEventListener('keydown', k); document.body.classList.remove('xm-noscroll') }
+  }, [onClose])
+  const sc = stats.scale
+  const lastDay = todayNum || DAYS
+  const active = r => r.a || r.b || r.c || r.d || r.p || r.x || r.g || r.gb
+  const dayList = Array.from({ length: lastDay }, (_, i) => i + 1).filter(d => Object.values(stats.days[d].rows).some(active))
+  const [sel, setSel] = useState(todayNum && dayList.includes(todayNum) ? String(todayNum) : 'all')
+  const dayLbl = d => `${DAY_LONG[dateOf(d).getDay()]} ${d} déc.`
+  const fromDay = (d, r) => ({ day: d, name: r.name, a: r.a, b: r.b, c: r.c, d: r.d, l: r.l, p: r.p, x: r.x, g: (r.g || 0) + (r.gb || 0), top: r.topG > 0, gain: (r.lineG + r.bonusG) * sc })
+  let rows
+  if (sel === 'all') rows = stats.ranking.filter(p => p.lines || p.p || p.x || p.g || p.gb).map(p => ({ name: p.name, a: p.a, b: p.b, c: p.c, d: p.d, l: p.lines, p: p.p, x: p.x, g: (p.g || 0) + (p.gb || 0), topDays: p.topDays, gain: p.gain }))
+  else if (sel === 'days') rows = dayList.flatMap(d => Object.values(stats.days[d].rows).filter(active).sort((x, y) => (y.l - x.l) || x.name.localeCompare(y.name)).map(r => fromDay(d, r)))
+  else { const d = Number(sel); rows = Object.values(stats.days[d].rows).filter(active).sort((x, y) => (y.l - x.l) || (y.lineG + y.bonusG) - (x.lineG + x.bonusG) || x.name.localeCompare(y.name)).map(r => fromDay(d, r)) }
+  const K = ['a', 'b', 'c', 'd', 'l', 'p', 'x', 'g']
+  const tot = Object.fromEntries([...K, 'gain'].map(k => [k, rows.reduce((s, r) => s + (r[k] || 0), 0)]))
+  const showDay = sel === 'days'
+  const head = ['9,99 €', '12,99 €', '14,99 €', '19,99 € 📱', 'Lignes', 'Tél.', 'Access.', 'Avis']
+  const download = () => {
+    const out = [[sel === 'all' ? `Extraction globale · 1er au ${lastDay} déc.` : sel === 'days' ? `Extraction jour par jour · 1er au ${lastDay} déc.` : `Extraction du ${dayLbl(Number(sel))}`], []]
+    out.push([...(showDay ? ['Jour'] : []), 'Vendeur', ...head.map(h => h.replace(' 📱', ' smartphone')), sel === 'all' ? 'Jours meilleur vendeur' : 'Meilleur vendeur', 'Gains (€)'])
+    for (const r of rows) out.push([...(showDay ? [dayLbl(r.day)] : []), r.name, ...K.map(k => r[k] || 0), sel === 'all' ? (r.topDays || 0) : (r.top ? 'oui' : ''), n2(r.gain)])
+    out.push([...(showDay ? [''] : []), 'TOTAL', ...K.map(k => tot[k]), '', n2(tot.gain)])
+    const csv = '﻿' + out.map(r => r.map(v => { const t = String(v ?? ''); return /[;"\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t }).join(';')).join('\r\n')
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
+    a.download = `challenge-noel-2026-${sel === 'all' ? 'global' : sel === 'days' ? 'jour-par-jour' : `${sel}-dec`}.csv`
+    document.body.appendChild(a); a.click(); a.remove()
+  }
+  let prevDay = 0
+  return (
+    <div className="rc-wrap" onClick={onClose}>
+      <div className="rc" onClick={e => e.stopPropagation()} role="dialog" aria-label="Extraction des ventes">
+        <div className="rc-head">
+          <div><b>📥 Extraction des ventes</b><small>🔒 Visible avec le code · qui a fait quoi</small></div>
+          <button className="ss-x" onClick={onClose} aria-label="Fermer">✕</button>
+        </div>
+        <div className="ex-pick">
+          <button className={sel === 'all' ? 'on' : ''} onClick={() => setSel('all')}>🌍 Global</button>
+          <button className={sel === 'days' ? 'on' : ''} onClick={() => setSel('days')}>📅 Jour par jour</button>
+          <select value={sel === 'all' || sel === 'days' ? '' : sel} onChange={e => e.target.value && setSel(e.target.value)}>
+            <option value="">Choisir une journée…</option>
+            {dayList.map(d => <option key={d} value={d}>{dayLbl(d)}{d === todayNum ? ' (aujourd’hui)' : ''}</option>)}
+          </select>
+        </div>
+        <div className="rc-scroll">
+          <table className="rc-t">
+            <thead><tr>{showDay && <th>Jour</th>}<th>Vendeur</th>{head.map(h => <th key={h}>{h}</th>)}<th>🏆</th><th className="rc-pay">Gains</th></tr></thead>
+            <tbody>
+              {rows.length === 0 && <tr><td colSpan={12}>Aucune vente sur cette période</td></tr>}
+              {rows.map((r, i) => { const first = showDay && r.day !== prevDay; prevDay = r.day; return (
+                <tr key={`${r.day || 0}-${r.name}`} className={first && i ? 'ex-new' : ''}>
+                  {showDay && <td className="ex-day">{first ? `${DAY_LONG[dateOf(r.day).getDay()].slice(0, 3)}. ${r.day}` : ''}</td>}
+                  <td className="rc-name">{r.name}</td>
+                  {K.map(k => <td key={k} className={k === 'l' ? 'rc-strong' : ''}>{r[k] || '·'}</td>)}
+                  <td>{sel === 'all' ? (r.topDays ? `${r.topDays} j` : '·') : r.top ? '🏆' : '·'}</td>
+                  <td className="rc-pay">{eur(r.gain)}</td>
+                </tr>) })}
+            </tbody>
+            <tfoot><tr>{showDay && <td></td>}<td className="rc-name">Total</td>{K.map(k => <td key={k}>{tot[k]}</td>)}<td></td><td className="rc-pay">{eur(tot.gain)}</td></tr></tfoot>
+          </table>
+        </div>
+        <p className="rc-note">Avis = avis Google (journées avis + journées boostées). Gains = lignes + bonus (🏆 meilleur vendeur, samedis, téléphones, accessoires, avis){sc < 1 ? ', prorata appliqué' : ''}.</p>
+        <div className="rc-actions">
+          <button className="ss-done" onClick={download}>⬇️ Extraire (Excel)</button>
         </div>
       </div>
     </div>
