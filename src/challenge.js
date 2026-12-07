@@ -58,6 +58,8 @@ export const inAcc = d => d >= ACC.from && d <= ACC.to
 // Budget non consommé : il reste dans l'enveloppe et profite aux forfaits / téléphones / accessoires.
 export const AVIS = { v: 1, days: { 10: 25, 16: 35, 22: 45, 30: 60 } }
 export const isAvis = d => !!AVIS.days[d]
+// Points forfaits (uniquement pour départager deux vendeurs avec le même nombre de lignes, ne changent pas les gains)
+export const PTS = { a: 1, b: 1, c: 2, d: 3 }
 // Journées surprise boostées (financées par le budget non consommé des jours précédents) :
 // c = gain d'une ligne 14,99 € ce jour-là, g = gain par avis Google (en plus des forfaits), budget = plafond du surcoût.
 // 4 déc. : non consommé du 1er au 3 déc. = 135,60 € prévus - 78 € réels ≈ 57 €.
@@ -125,7 +127,8 @@ export function compute(sales, liveDay = 0) {
     const maxL = Math.max(0, ...rows.map(r => r.m))
     // meilleur vendeur : le plus de lignes (ou d'avis) ; à nombre égal, le montant global des forfaits départage
     // (9,99 < 12,99 < 19,99 smartphone < 14,99). Partage seulement en cas d'ex æquo parfait (lignes + montant), 3 personnes maximum.
-    const amt = r => r.a * 999 + r.b * 1299 + r.d * 1399 + r.c * 1499
+    // points forfaits pour départager à lignes égales : 9,99 = 12,99 = 1 pt · 14,99 = 2 pts · 19,99 smartphone = 3 pts
+    const amt = r => r.a * PTS.a + r.b * PTS.b + r.c * PTS.c + r.d * PTS.d
     const top = rows.filter(r => r.m === maxL)
     const maxA = Math.max(0, ...top.map(amt))
     const winners = maxL > 0 && d !== CLOSED_DAY
