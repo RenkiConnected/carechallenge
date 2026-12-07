@@ -7,7 +7,7 @@ import {
   valD, objectiveOf, boostOf, isUnlocked, unlockAt, isLaunch, rowOf, compute, eur,
 } from './challenge'
 
-const APP_VERSION = 'v77 · Noël 2026 · challenge lignes'
+const APP_VERSION = 'v78 · Noël 2026 · challenge lignes'
 const DOC_ID = 'state'
 const LS_KEY = 'advent_2026_v1'
 const LS_IGNORED = 'advent_2026_ignored' // cases refermées sur CE navigateur uniquement
@@ -571,22 +571,21 @@ function Rules() {
         <li>🏆 Chaque jour, <b>+{TOP_DAY} € au meilleur vendeur de la journée</b>. Comment on le désigne :
           <ol className="rules-rank">
             <li><b>1. Le nombre de lignes d’abord.</b> Celui qui a fait le plus de lignes gagne, quel que soit le forfait.</li>
-            <li><b>2. À lignes égales, les points forfaits :</b>
+            <li><b>2. Seulement si les lignes sont égales</b>, le forfait départage :
               <div className="rules-pts">
-                <span className="rp-ab">9,99 € = <b>1 pt</b></span>
-                <span className="rp-ab">12,99 € = <b>1 pt</b></span>
-                <span className="rp-c">14,99 € = <b>2 pts</b></span>
-                <span className="rp-d">19,99 € 📱 = <b>3 pts</b></span>
+                <span className="rp-d">🥇 19,99 € 📱</span><span className="rp-sep">›</span>
+                <span className="rp-c">🥈 14,99 €</span><span className="rp-sep">›</span>
+                <span className="rp-ab">9,99 € = 12,99 €</span>
               </div>
-              <small>9,99 € et 12,99 € sont à égalité · le 14,99 € est au-dessus · le 19,99 € smartphone est au-dessus de tous. Les points servent seulement à départager, ils ne changent pas les gains.</small>
+              <small>À lignes égales, celui qui a le plus de 19,99 € passe devant, puis celui qui a le plus de 14,99 €. Le 9,99 € et le 12,99 € comptent pareil. Ça ne change pas les gains.</small>
             </li>
-            <li><b>3. Mêmes lignes et mêmes points</b> : les {TOP_DAY} € sont partagés (3 vendeurs max, arrondi à l’euro supérieur).</li>
+            <li><b>3. Mêmes lignes et mêmes forfaits</b> : les {TOP_DAY} € sont partagés (3 vendeurs max, arrondi à l’euro supérieur).</li>
           </ol>
           <div className="rules-ex">
-            <div><span>A : 2 × 9,99 €</span><em>2 lignes</em><span>B : 1 × 19,99 €</span><em>1 ligne</em><b>➜ A gagne (plus de lignes)</b></div>
-            <div><span>A : 9,99 € + 12,99 €</span><em>2 lignes · 2 pts</em><span>B : 9,99 € + 14,99 €</span><em>2 lignes · 3 pts</em><b>➜ B gagne (plus de points)</b></div>
-            <div><span>A : 1 × 14,99 €</span><em>1 ligne · 2 pts</em><span>B : 1 × 19,99 €</span><em>1 ligne · 3 pts</em><b>➜ B gagne</b></div>
-            <div><span>A : 1 × 9,99 €</span><em>1 ligne · 1 pt</em><span>B : 1 × 12,99 €</span><em>1 ligne · 1 pt</em><b>➜ égalité, {TOP_DAY} € partagés</b></div>
+            <div><span>A : 2 × 9,99 €</span><em>2 lignes</em><span>B : 1 × 19,99 €</span><em>1 ligne</em><b>➜ A gagne : 2 lignes battent 1 ligne, même un 19,99 €</b></div>
+            <div><span>A : 2 × 9,99 €</span><em>2 lignes</em><span>B : 1 × 14,99 € + 1 × 19,99 €</span><em>2 lignes</em><b>➜ B gagne : mêmes lignes, B a un 19,99 €</b></div>
+            <div><span>A : 1 × 14,99 €</span><em>1 ligne</em><span>B : 1 × 19,99 €</span><em>1 ligne</em><b>➜ B gagne : le 19,99 € passe devant</b></div>
+            <div><span>A : 1 × 9,99 €</span><em>1 ligne</em><span>B : 1 × 12,99 €</span><em>1 ligne</em><b>➜ égalité, {TOP_DAY} € partagés</b></div>
           </div>
           <small>Les journées avis Google : on compte les avis à la place des lignes.</small>
         </li>
