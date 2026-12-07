@@ -1351,3 +1351,13 @@ body.xm-noscroll{ overflow:hidden; }
 @keyframes xmBoost{ 0%,100%{ transform:scale(1); filter:brightness(1) } 50%{ transform:scale(1.015); filter:brightness(1.12) } }
 .ss .xm-boost{ margin:-4px 0 12px; }
 @media (prefers-reduced-motion:reduce){ .xm-boost{ animation:none } }
+
+/* ===== v76 : extraction détaillée (admin) ===== */
+.ex-pick{ display:flex; flex-wrap:wrap; gap:8px; margin:12px 0; }
+.ex-pick button, .ex-pick select{ padding:9px 12px; border-radius:12px; border:1px solid rgba(255,255,255,.2); background:rgba(255,255,255,.07); color:#fff; font-family:inherit; font-weight:800; font-size:.82rem; cursor:pointer; }
+.ex-pick select{ flex:1; min-width:170px; }
+.ex-pick select option{ color:#10275a; }
+.ex-pick button.on{ background:#ffd24a; color:#10275a; border-color:#ffd24a; }
+.rc-t .ex-day{ font-weight:900; color:#ffd24a; text-align:left; }
+.rc-t tr.ex-new td{ border-top:2px solid rgba(255,210,74,.45); }
+.lb-ext{ margin-top:8px; border-color:rgba(255,210,74,.5) !important; color:#ffd24a !important; }
