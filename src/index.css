@@ -1361,3 +1361,18 @@ body.xm-noscroll{ overflow:hidden; }
 .rc-t .ex-day{ font-weight:900; color:#ffd24a; text-align:left; }
 .rc-t tr.ex-new td{ border-top:2px solid rgba(255,210,74,.45); }
 .lb-ext{ margin-top:8px; border-color:rgba(255,210,74,.5) !important; color:#ffd24a !important; }
+
+/* ===== v77 : règles meilleur vendeur (points forfaits) ===== */
+.rules .rules-rank{ list-style:none; padding:0; margin:8px 0 6px; display:flex; flex-direction:column; gap:6px; }
+.rules .rules-rank > li{ margin:0; padding:8px 10px; border-radius:12px; background:rgba(255,255,255,.06); }
+.rules .rules-rank small, .rules > ul > li > small{ display:block; margin-top:6px; font-size:.74rem; color:#a9c2e6; }
+.rules-pts{ display:flex; flex-wrap:wrap; gap:6px; margin-top:7px; }
+.rules-pts span{ padding:5px 9px; border-radius:999px; font-size:.78rem; font-weight:700; color:#fff; }
+.rules-pts .rp-ab{ background:#1f8a55; }
+.rules-pts .rp-c{ background:#4a6cf0; }
+.rules-pts .rp-d{ background:#8a4fe0; }
+.rules-ex{ display:flex; flex-direction:column; gap:6px; margin-top:6px; }
+.rules-ex > div{ display:grid; grid-template-columns:1fr auto; gap:2px 8px; padding:8px 10px; border-radius:12px; border:1px dashed rgba(255,210,74,.4); font-size:.78rem; }
+.rules-ex span{ color:#fff; }
+.rules-ex em{ font-style:normal; color:#a9c2e6; text-align:right; }
+.rules-ex b{ grid-column:1 / -1; color:#ffd24a; margin-top:2px; }
