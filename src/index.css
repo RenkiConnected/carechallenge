@@ -1376,3 +1376,7 @@ body.xm-noscroll{ overflow:hidden; }
 .rules-ex span{ color:#fff; }
 .rules-ex em{ font-style:normal; color:#a9c2e6; text-align:right; }
 .rules-ex b{ grid-column:1 / -1; color:#ffd24a; margin-top:2px; }
+
+/* ===== v78 ===== */
+.rules-pts{ align-items:center; }
+.rules-pts .rp-sep{ background:none; padding:0 2px; color:#ffd24a; font-size:1rem; }
