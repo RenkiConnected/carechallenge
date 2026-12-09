@@ -56,7 +56,8 @@ export const inAcc = d => d >= ACC.from && d <= ACC.to
 // Le budget « forfaits » de la journée passe sur les avis : 1 avis = 1 €, jusqu'à épuisement du budget du jour.
 // Jamais un samedi, un dimanche ni le 24. Cumulable avec téléphones / accessoires.
 // Budget non consommé : il reste dans l'enveloppe et profite aux forfaits / téléphones / accessoires.
-export const AVIS = { v: 1, days: { 10: 25, 16: 35, 22: 45, 30: 60 } }
+// 10 déc. : journée avis remplacée par un boost forfaits ×2 + avis 1 € (voir BOOSTS)
+export const AVIS = { v: 1, days: { 16: 35, 22: 45, 30: 60 } }
 export const isAvis = d => !!AVIS.days[d]
 // Départage à lignes égales (ne change pas les gains) : d'abord le plus de 19,99 €, puis le plus de 14,99 € ; 9,99 € et 12,99 € comptent pareil
 export const PTS = { a: 0, b: 0, c: 1, d: 10000 }
@@ -65,7 +66,10 @@ export const PTS = { a: 0, b: 0, c: 1, d: 10000 }
 // 4 déc. : non consommé du 1er au 3 déc. = 135,60 € prévus - 78 € réels ≈ 57 €.
 // 6 déc. (dimanche) : avis Google +1 € en plus du challenge en cours (pas de boost 14,99 €) ;
 //   budget = non consommé du 1er au 4 déc. = 180,80 € prévus - 119 € réels ≈ 61 €.
-export const BOOSTS = { 4: { c: 10, g: 1, budget: 57 }, 6: { g: 1, budget: 61 } }
+// 10 déc. : tous les forfaits doublés (x: 2) + avis Google 1 € ;
+//   budget = non consommé du 1er au 9 déc. = 468,10 € prévus - 310 € réels ≈ 158 €.
+export const BOOSTS = { 4: { c: 10, g: 1, budget: 57 }, 6: { g: 1, budget: 61 }, 10: { x: 2, g: 1, budget: 158 } }
+export const boostX = d => (BOOSTS[d] && BOOSTS[d].x) || 1
 export const boostC = d => !!BOOSTS[d] && BOOSTS[d].c != null
 export const isBoost = d => !!BOOSTS[d]
 
@@ -110,16 +114,20 @@ export function compute(sales, liveDay = 0) {
     let sab = 0, sc = 0, sd = 0
     for (let k = cum + 1; k <= cum + L; k++) { const t = tierAt(k); sab += t.ab; sc += t.c; sd += valD(t) }
     const t0 = tierAt(cum + 1)
-    const vab = L ? sab / L : t0.ab
+    const vab0 = L ? sab / L : t0.ab
     const vcBase = (L ? sc / L : t0.c) * (isLaunch(d) ? 2 : 1)
     // journée boostée : surcoût (14,99 € porté à c € + avis à g €) plafonné au budget du boost, au prorata
     const bo = BOOSTS[d]
     const C = rows.reduce((s, r) => s + r.c, 0), GB = bo ? rows.reduce((s, r) => s + (r.gb || 0), 0) : 0
-    const boostCost = bo ? (bo.c != null ? C * Math.max(0, bo.c - vcBase) : 0) + GB * bo.g : 0
+    const AB = rows.reduce((s, r) => s + r.a + r.b, 0), D = rows.reduce((s, r) => s + r.d, 0)
+    const vdBase = L ? sd / L : valD(t0)
+    const mx = bo && bo.x ? bo.x - 1 : 0 // forfaits multipliés : surcoût = (x-1) × valeur normale des lignes
+    const boostCost = bo ? (bo.c != null ? C * Math.max(0, bo.c - vcBase) : 0) + mx * (AB * vab0 + C * vcBase + D * vdBase) + GB * bo.g : 0
     const bf = bo && boostCost > bo.budget ? bo.budget / boostCost : 1
-    const vc = bo && bo.c != null ? vcBase + Math.max(0, bo.c - vcBase) * bf : vcBase
+    const vc = bo && bo.c != null ? vcBase + Math.max(0, bo.c - vcBase) * bf : vcBase * (1 + mx * bf)
+    const vab = vab0 * (1 + mx * bf)
     const gbRate = bo ? bo.g * bf : 0
-    const vd = L ? sd / L : valD(t0)
+    const vd = vdBase * (1 + mx * bf)
     const G = avis ? rows.reduce((s, r) => s + r.g, 0) : 0
     const M = avis ? G : L
     const obj = avis ? AVIS.days[d] : objectiveOf(d)
