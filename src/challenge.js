@@ -107,8 +107,9 @@ export function compute(sales, liveDay = 0) {
   let phoneLeft = PHONE.budget, accLeft = ACC.budget
   for (let d = 1; d <= DAYS; d++) {
     const avis = isAvis(d)
-    // jour « Avis Google » : les forfaits ne comptent pas (ni gain, ni montée des paliers)
-    const rows = TEAM.map(name => { const r = rowOf(sales, d, name); return avis ? { name, ...r, a: 0, b: 0, c: 0, d: 0, l: 0, m: r.g } : { name, ...r, g: 0, gb: BOOSTS[d] ? r.g : 0, l: r.a + r.b + r.c + r.d, m: r.a + r.b + r.c + r.d } })
+    // jour « Avis Google » : les forfaits ne rapportent pas d'€ ce jour-là, mais les lignes comptent TOUJOURS dans le comptage
+    // et le cumul (objectif 350, paliers, classement). Le meilleur vendeur du jour se fait aux avis.
+    const rows = TEAM.map(name => { const r = rowOf(sales, d, name); return avis ? { name, ...r, gb: 0, l: r.a + r.b + r.c + r.d, m: r.g } : { name, ...r, g: 0, gb: BOOSTS[d] ? r.g : 0, l: r.a + r.b + r.c + r.d, m: r.a + r.b + r.c + r.d } })
     const L = rows.reduce((s, r) => s + r.l, 0)
     // valeur moyenne d'une ligne sur la plage [cum+1 .. cum+L] (l'ordre exact dans la journée n'est pas connu)
     let sab = 0, sc = 0, sd = 0
@@ -154,7 +155,7 @@ export function compute(sales, liveDay = 0) {
     let dayGain = 0
     const dayRows = {}
     for (const r of rows) {
-      const lineG = (r.a + r.b) * vab + r.c * vc + r.d * vd
+      const lineG = avis ? 0 : (r.a + r.b) * vab + r.c * vc + r.d * vd
       const live = d === liveDay
       const isWin = winners.some(w => w.name === r.name)
       const topG = isWin ? Math.ceil(TOP_DAY / winners.length) : 0
