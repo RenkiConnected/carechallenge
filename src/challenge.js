@@ -94,7 +94,7 @@ export const rowOf = (sales, d, name) => {
 // Classement = performance : 1) nombre de lignes (+ avis), 2) à égalité, valeur des forfaits
 // (14,99 > 19,99 smartphone > 12,99 > 9,99). Les gains/bonus ne comptent PAS pour la place.
 // Ex æquo (mêmes lignes ET même valeur de forfaits) possibles uniquement sur le podium.
-const sameScore = (x, y) => x.lines + x.g === y.lines + y.g && x.amt === y.amt
+const sameScore = (x, y) => x.lines + x.g === y.lines + y.g && x.amt === y.amt && x.p === y.p && x.x === y.x
 function rankPlaces(list) {
   list.forEach((p, i) => { const prev = list[i - 1]; p.place = prev && prev.place <= 3 && sameScore(p, prev) ? prev.place : i + 1 })
   return list
@@ -143,8 +143,13 @@ export function compute(sales, liveDay = 0) {
     const amt = r => r.a * PTS.a + r.b * PTS.b + r.c * PTS.c + r.d * PTS.d
     const top = rows.filter(r => r.m === maxL)
     const maxA = Math.max(0, ...top.map(amt))
+    // encore à égalité : le plus de téléphones, puis le plus d'accessoires. Partage seulement si TOUT est identique.
+    const topA = top.filter(r => amt(r) === maxA)
+    const maxP = Math.max(0, ...topA.map(r => r.p || 0))
+    const topP = topA.filter(r => (r.p || 0) === maxP)
+    const maxX = Math.max(0, ...topP.map(r => r.x || 0))
     const winners = maxL > 0 && d !== CLOSED_DAY
-      ? top.filter(r => amt(r) === maxA).sort((x, y) => (x.t || Infinity) - (y.t || Infinity) || TEAM.indexOf(x.name) - TEAM.indexOf(y.name)).slice(0, 3)
+      ? topP.filter(r => (r.x || 0) === maxX).sort((x, y) => (x.t || Infinity) - (y.t || Infinity) || TEAM.indexOf(x.name) - TEAM.indexOf(y.name)).slice(0, 3)
       : []
     const sellers = rows.filter(r => r.m > 0)
     const gRate = G ? Math.min(G * AVIS.v, AVIS.days[d]) / G : 0
@@ -187,7 +192,7 @@ export function compute(sales, liveDay = 0) {
     per, days, total: cum, raw, scale, paid: Math.min(raw, cap), shown: Math.min(raw, ENVELOPE),
     tier, toNextTier: Number.isFinite(tier.to) ? tier.to - cum : 0,
     phoneLeft, accLeft,
-    ranking: rankPlaces(Object.values(per).sort((x, y) => (y.lines + y.g) - (x.lines + x.g) || y.amt - x.amt || Math.round(y.gain * 100) - Math.round(x.gain * 100) || x.name.localeCompare(y.name))),
+    ranking: rankPlaces(Object.values(per).sort((x, y) => (y.lines + y.g) - (x.lines + x.g) || y.amt - x.amt || y.p - x.p || y.x - x.x || Math.round(y.gain * 100) - Math.round(x.gain * 100) || x.name.localeCompare(y.name))),
   }
 }
 
