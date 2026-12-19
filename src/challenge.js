@@ -104,6 +104,12 @@ export function compute(sales, liveDay = 0) {
   const per = Object.fromEntries(TEAM.map(n => [n, { name: n, a: 0, b: 0, c: 0, p: 0, x: 0, g: 0, gb: 0, d: 0, lines: 0, lineGain: 0, bonusGain: 0, topGain: 0, topDays: 0, satGain: 0, phoneGain: 0, accGain: 0, avisGain: 0, amt: 0, raw: 0, gain: 0 }]))
   const days = {}
   let cum = 0
+  // PALIER RÉTROACTIF : toutes les lignes du mois (même les anciennes) sont payées au palier atteint par l'équipe
+  // (ex. 151 lignes et plus → 3 € / 4 € la ligne pour TOUT le mois). Que des montants ronds, arrondis à l'euro supérieur.
+  let allL = 0
+  for (let d = 1; d <= DAYS; d++) for (const name of TEAM) { const r = rowOf(sales, d, name); allL += r.a + r.b + r.c + r.d }
+  const T = tierAt(Math.max(1, allL))
+  const up = v => Math.ceil(v - 1e-9)
   let phoneLeft = PHONE.budget, accLeft = ACC.budget
   for (let d = 1; d <= DAYS; d++) {
     const avis = isAvis(d)
@@ -111,17 +117,14 @@ export function compute(sales, liveDay = 0) {
     // et le cumul (objectif 350, paliers, classement). Le meilleur vendeur du jour se fait aux avis.
     const rows = TEAM.map(name => { const r = rowOf(sales, d, name); return avis ? { name, ...r, gb: 0, l: r.a + r.b + r.c + r.d, m: r.g } : { name, ...r, g: 0, gb: BOOSTS[d] ? r.g : 0, l: r.a + r.b + r.c + r.d, m: r.a + r.b + r.c + r.d } })
     const L = rows.reduce((s, r) => s + r.l, 0)
-    // valeur moyenne d'une ligne sur la plage [cum+1 .. cum+L] (l'ordre exact dans la journée n'est pas connu)
-    let sab = 0, sc = 0, sd = 0
-    for (let k = cum + 1; k <= cum + L; k++) { const t = tierAt(k); sab += t.ab; sc += t.c; sd += valD(t) }
-    const t0 = tierAt(cum + 1)
-    const vab0 = L ? sab / L : t0.ab
-    const vcBase = (L ? sc / L : t0.c) * (isLaunch(d) ? 2 : 1)
+    // valeur d'une ligne = palier atteint par l'équipe (rétroactif sur tout le mois)
+    const vab0 = T.ab
+    const vcBase = T.c * (isLaunch(d) ? 2 : 1)
     // journée boostée : surcoût (14,99 € porté à c € + avis à g €) plafonné au budget du boost, au prorata
     const bo = BOOSTS[d]
     const C = rows.reduce((s, r) => s + r.c, 0), GB = bo ? rows.reduce((s, r) => s + (r.gb || 0), 0) : 0
     const AB = rows.reduce((s, r) => s + r.a + r.b, 0), D = rows.reduce((s, r) => s + r.d, 0)
-    const vdBase = L ? sd / L : valD(t0)
+    const vdBase = valD(T)
     const mx = bo && bo.x ? bo.x - 1 : 0 // forfaits multipliés : surcoût = (x-1) × valeur normale des lignes
     const boostCost = bo ? (bo.c != null ? C * Math.max(0, bo.c - vcBase) : 0) + mx * (AB * vab0 + C * vcBase + D * vdBase) + GB * bo.g : 0
     const bf = bo && boostCost > bo.budget ? bo.budget / boostCost : 1
@@ -155,14 +158,14 @@ export function compute(sales, liveDay = 0) {
     let dayGain = 0
     const dayRows = {}
     for (const r of rows) {
-      const lineG = avis ? 0 : (r.a + r.b) * vab + r.c * vc + r.d * vd
+      const lineG = avis ? 0 : up((r.a + r.b) * vab + r.c * vc + r.d * vd)
       const live = d === liveDay
       const isWin = winners.some(w => w.name === r.name)
       const topG = isWin ? Math.ceil(TOP_DAY / winners.length) : 0
       const satG = sat && r.m > 0 ? (isWin ? Math.ceil(ENV_TOP / winners.length) : 0) + (reached ? Math.ceil(ENV_TEAM / sellers.length) : 0) : 0
-      const phoneG = inPhone(d) ? r.p * pRate : 0
-      const accG = inAcc(d) ? r.x * xRate : 0
-      const avisG = r.g * gRate + (r.gb || 0) * gbRate
+      const phoneG = inPhone(d) ? up(r.p * pRate) : 0
+      const accG = inAcc(d) ? up(r.x * xRate) : 0
+      const avisG = up(r.g * gRate + (r.gb || 0) * gbRate)
       const bonusG = topG + satG + phoneG + accG + avisG
       const pp = per[r.name]
       pp.a += r.a; pp.b += r.b; pp.c += r.c; pp.d += r.d; pp.p += r.p; pp.x += r.x; pp.g += r.g; pp.gb += r.gb || 0; pp.lines += r.l; pp.amt += amt(r)
@@ -178,7 +181,7 @@ export function compute(sales, liveDay = 0) {
   for (const p of Object.values(per)) { p.raw = p.lineGain + p.bonusGain; raw += p.raw }
   const cap = ENVELOPE + 100
   const scale = raw > cap ? cap / raw : 1
-  for (const p of Object.values(per)) p.gain = p.raw * scale
+  for (const p of Object.values(per)) p.gain = up(p.raw * scale)
   const tier = tierAt(cum + 1)
   return {
     per, days, total: cum, raw, scale, paid: Math.min(raw, cap), shown: Math.min(raw, ENVELOPE),
