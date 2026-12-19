@@ -7,7 +7,7 @@ import {
   valD, objectiveOf, boostOf, isUnlocked, unlockAt, isLaunch, rowOf, compute, eur,
 } from './challenge'
 
-const APP_VERSION = 'v81 · Noël 2026 · challenge lignes'
+const APP_VERSION = 'v82 · Noël 2026 · challenge lignes'
 const DOC_ID = 'state'
 const LS_KEY = 'advent_2026_v1'
 const LS_IGNORED = 'advent_2026_ignored' // cases refermées sur CE navigateur uniquement
@@ -580,13 +580,16 @@ function Rules() {
               </div>
               <small>À lignes égales, celui qui a le plus de 19,99 € passe devant, puis celui qui a le plus de 14,99 €. Le 9,99 € et le 12,99 € comptent pareil. Ça ne change pas les gains.</small>
             </li>
-            <li><b>3. Mêmes lignes et mêmes forfaits</b> : les {TOP_DAY} € sont partagés (3 vendeurs max, arrondi à l’euro supérieur).</li>
+            <li><b>3. Toujours à égalité</b> (mêmes lignes, mêmes forfaits) : celui qui a vendu le plus de <b>📱 téléphones</b> passe devant, puis le plus d’<b>🎧 accessoires</b>.
+            </li>
+            <li><b>4. Tout identique</b> (lignes, forfaits, téléphones, accessoires) : les {TOP_DAY} € sont partagés (3 vendeurs max, arrondi à l’euro supérieur).</li>
           </ol>
           <div className="rules-ex">
             <div><span>A : 2 × 9,99 €</span><em>2 lignes</em><span>B : 1 × 19,99 €</span><em>1 ligne</em><b>➜ A gagne : 2 lignes battent 1 ligne, même un 19,99 €</b></div>
             <div><span>A : 2 × 9,99 €</span><em>2 lignes</em><span>B : 1 × 14,99 € + 1 × 19,99 €</span><em>2 lignes</em><b>➜ B gagne : mêmes lignes, B a un 19,99 €</b></div>
             <div><span>A : 1 × 14,99 €</span><em>1 ligne</em><span>B : 1 × 19,99 €</span><em>1 ligne</em><b>➜ B gagne : le 19,99 € passe devant</b></div>
             <div><span>A : 1 × 9,99 €</span><em>1 ligne</em><span>B : 1 × 12,99 €</span><em>1 ligne</em><b>➜ égalité, {TOP_DAY} € partagés</b></div>
+            <div><span>A : 2 × 9,99 € + 1 📱</span><em>2 lignes</em><span>B : 2 × 9,99 € + 2 📱</span><em>2 lignes</em><b>➜ B gagne : mêmes lignes et forfaits, plus de téléphones</b></div>
           </div>
           <small>Les journées avis Google : on compte les avis à la place des lignes.</small>
         </li>
