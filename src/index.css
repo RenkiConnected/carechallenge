@@ -1380,3 +1380,13 @@ body.xm-noscroll{ overflow:hidden; }
 /* ===== v78 ===== */
 .rules-pts{ align-items:center; }
 .rules-pts .rp-sep{ background:none; padding:0 2px; color:#ffd24a; font-size:1rem; }
+
+/* ===== v85 : les rennes tirent le traîneau (rennes devant, traîneau derrière, dans le sens du vol) ===== */
+.xm-santa{ width:520px; }
+.xm-sleigh{ left:0; }
+.xm-sleigh-body{ left:12px; border-radius:30px 10px 26px 8px; }
+.xm-sleigh-curl{ left:auto; right:-8px; border-left:none; border-right:4px solid var(--gold); border-radius:0 0 26px 0; }
+.xm-sleigh-runner{ left:10px; }
+.xm-santa-fig{ left:26px; }
+.xm-rope{ left:176px; width:132px; background:linear-gradient(90deg, rgba(255,215,120,.45), rgba(255,215,120,.95)); }
+.xm-r3{ left:300px; } .xm-r2{ left:370px; } .xm-r1{ left:440px; }
