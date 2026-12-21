@@ -48,8 +48,8 @@ export const TOP_DAY = 10
 export const ENV_TOP = 50
 export const ENV_TEAM = 25
 // Surprises (dévoilées seulement à l'ouverture de la case)
-// téléphones : 5 € par téléphone. Enveloppe 150 € du 18 au 21, puis NOUVELLE enveloppe de 100 € du 22 au 24 inclus
-export const PHONE = { from: 18, to: 24, v: 5, budget: 150, refill: { 22: 100 } }
+// téléphones : 5 € par téléphone. Enveloppe 150 € du 18 au 20, enveloppe de 50 € le 21, puis NOUVELLE enveloppe de 100 € du 22 au 24 inclus
+export const PHONE = { from: 18, to: 24, v: 5, budget: 150, refill: { 21: 50, 22: 100 } }
 export const ACC = { from: 28, to: 31, v: 1, budget: 50 }
 export const inPhone = d => d >= PHONE.from && d <= PHONE.to && d !== CLOSED_DAY
 export const inAcc = d => d >= ACC.from && d <= ACC.to
