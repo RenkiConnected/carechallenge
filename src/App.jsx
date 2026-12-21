@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState, useCallback, useMemo } from 'react'
 import { createPortal } from 'react-dom'
-import { db, isConfigured, doc, setDoc, onSnapshot } from './firebase'
+import { db, isConfigured, doc, setDoc, onSnapshot, increment } from './firebase'
 import {
   YEAR, MONTH, DAYS, ENVELOPE, GOAL, TEAM, PLANS, TIERS, LAUNCH_END, CLOSED_DAY, ENV_TOP, ENV_TEAM,
   TOP_DAY, PHONE, ACC, inPhone, inAcc, tierAt, AVIS, isAvis, BOOSTS, isBoost, boostC, boostX,
   valD, objectiveOf, boostOf, isUnlocked, unlockAt, isLaunch, rowOf, compute, eur,
 } from './challenge'
 
-const APP_VERSION = 'v82 · Noël 2026 · challenge lignes'
+const APP_VERSION = 'v83 · Noël 2026 · challenge lignes'
 const DOC_ID = 'state'
 const LS_KEY = 'advent_2026_v1'
 const LS_IGNORED = 'advent_2026_ignored' // cases refermées sur CE navigateur uniquement
@@ -209,6 +209,29 @@ export default function App() {
     return () => { document.removeEventListener('visibilitychange', onVis); window.removeEventListener('pagehide', flush) }
   }, [writeNow])
 
+  // ---------- Toujours la dernière version et des chiffres à jour sur tous les appareils ----------
+  // (un smartphone qui garde l'onglet ouvert des jours gardait l'ancienne version du calcul)
+  useEffect(() => {
+    const cur = [...document.scripts].map(s => s.src).find(s => /assets\/index-/.test(s)) || ''
+    let hiddenAt = 0
+    const busy = () => !!document.querySelector('.ss, .rc')
+    const check = async () => {
+      try {
+        const h = await fetch('/?v=' + Date.now(), { cache: 'no-store' }).then(r => r.text())
+        const m = h.match(/assets\/index-[^"]+\.js/)
+        if (m && cur && !cur.includes(m[0]) && !busy()) location.reload()
+      } catch (e) { /* hors ligne : on réessaiera */ }
+    }
+    const onVis = () => {
+      if (document.hidden) { hiddenAt = Date.now(); return }
+      if (hiddenAt && Date.now() - hiddenAt > 60000 && !busy()) location.reload()
+      else check()
+    }
+    const iv = setInterval(check, 120000)
+    document.addEventListener('visibilitychange', onVis)
+    return () => { clearInterval(iv); document.removeEventListener('visibilitychange', onVis) }
+  }, [])
+
   // ---------- Saisie des lignes (navigateur admin uniquement) ----------
   const salesRef = useRef(sales)
   useEffect(() => { salesRef.current = sales }, [sales])
@@ -226,7 +249,10 @@ export default function App() {
     salesRef.current = next
     setSales(next)
     if (!isConfigured || !db) return
-    setDoc(doc(db, 'challenge', DOC_ID), { adventSales: { [day]: { [name]: nextRow } }, adventSalesAt: Date.now() }, { merge: true })
+    // écriture par INCRÉMENT côté serveur : deux appareils (ordi + smartphone) qui notent en même temps ne s'écrasent plus
+    const patch = { [k]: increment(nextRow[k] - cur[k]) }
+    if (nextRow.t !== cur.t) patch.t = nextRow.t
+    setDoc(doc(db, 'challenge', DOC_ID), { adventSales: { [day]: { [name]: patch } }, adventSalesAt: Date.now() }, { merge: true })
       .then(() => { setSyncErr(false); setErrCode('') })
       .catch(e => { setSyncErr(true); setErrCode(e?.code || e?.message || 'inconnue') })
   }, [isAdmin])
@@ -736,7 +762,7 @@ function SellSheet({ name, stats, sales, isAdmin, todayNum, now, rank, onChange,
                 <span className="ss-chip" />
                 <span className="ss-price">{pl.ico ? `${pl.ico} ` : ''}{pl.price}</span>
                 <span className="ss-data">{pl.data}</span>
-                <span className="ss-val">{isAvis(day) && ['a', 'b', 'c', 'd'].includes(pl.k) ? '📶 + cumul' : `+${eur(valueOf(pl.k)).replace(',00', '')}`}{['a', 'b', 'c', 'd'].includes(pl.k) && boostX(day) > 1 ? ' doublé 🚀' : pl.k === 'c' && boostC(day) ? ' 🚀' : pl.k === 'c' && launch ? ' (doublé)' : ''}</span>
+                <span className="ss-val">{pl.k === 'p' && dd.pLeft <= 0 ? 'enveloppe épuisée' : isAvis(day) && ['a', 'b', 'c', 'd'].includes(pl.k) ? '📶 + cumul' : `+${eur(valueOf(pl.k)).replace(',00', '')}`}{['a', 'b', 'c', 'd'].includes(pl.k) && boostX(day) > 1 ? ' doublé 🚀' : pl.k === 'c' && boostC(day) ? ' 🚀' : pl.k === 'c' && launch ? ' (doublé)' : ''}</span>
                 <span className="ss-tap">＋ ajouter</span>
               </button>
               <span className={`ss-count ${r[pl.k] ? 'on' : ''}`}>{r[pl.k]}</span>
@@ -831,7 +857,8 @@ function Planning({ stats, todayNum, onClose }) {
     rows.push({ d, avis, closed, sat, obj, t, launch, est, cumStart: cum, phone: inPhone(d), acc: inAcc(d), dd: stats.days[d] })
     if (!avis && !closed) cum += obj
   }
-  const extra = PHONE.budget + ACC.budget
+  const phoneBudget = PHONE.budget + Object.values(PHONE.refill || {}).reduce((s, v) => s + v, 0)
+  const extra = phoneBudget + ACC.budget
   return (
     <div className="rc-wrap" onClick={onClose}>
       <div className="rc pl" onClick={e => e.stopPropagation()} role="dialog" aria-label="Mon planning">
@@ -882,7 +909,7 @@ function Planning({ stats, todayNum, onClose }) {
           })}
         </ul>
         <div className="pl-foot">
-          <span>Prévu sur le mois (objectifs atteints) : <b>≈ {Math.round(total)} €</b> + téléphones {PHONE.budget} € + accessoires {ACC.budget} € = <b>≈ {Math.round(total + extra)} €</b> / {ENVELOPE} €</span>
+          <span>Prévu sur le mois (objectifs atteints) : <b>≈ {Math.round(total)} €</b> + téléphones {phoneBudget} € + accessoires {ACC.budget} € = <b>≈ {Math.round(total + extra)} €</b> / {ENVELOPE} €</span>
           <small>Estimation des lignes avec 50 % de 9,99 €, 20 % de 12,99 € / 19,99 € et 30 % de 14,99 €.</small>
         </div>
         <div className="rc-actions">
@@ -1228,7 +1255,7 @@ function Unbox({ data, stats, onClose }) {
             {isBoost(n) && <div className="ub-surprise">🚀 <b>Journée surprise boostée !</b> {boostX(n) > 1 ? <><b>Tous les forfaits sont doublés ×{boostX(n)}</b> et chaque</> : boostC(n) ? <>La ligne <b>14,99 €</b> rapporte <b>{BOOSTS[n].c} €</b> et chaque</> : 'Chaque'} <b>avis Google</b> rapporte <b>{BOOSTS[n].g} €</b> en plus {boostX(n) > 1 || boostC(n) ? 'de tes forfaits' : 'du challenge en cours'}.</div>}
             {avisDay && <div className="ub-surprise">⭐ Aujourd’hui ce sont les <b>avis Google</b> qui comptent : <b>1 avis = {AVIS.v} €</b>, jusqu’à {AVIS.days[n]} € pour l’équipe. Les forfaits ne rapportent pas d’€ aujourd’hui mais <b>note-les quand même</b> : ils comptent dans le cumul des lignes.</div>}
             <div className="ub-boost">{isSat ? `${ENV_TOP} € au meilleur vendeur du jour + ${ENV_TEAM} € partagés si l’objectif de ${dd.obj} lignes est atteint · en plus des +${TOP_DAY} €` : `+${TOP_DAY} € pour le meilleur vendeur de la journée`}</div>
-            {phoneDay && <div className="ub-surprise">📱 SURPRISE : <b>+{PHONE.v} € par téléphone vendu</b> jusqu’au {PHONE.to} décembre · reste {eur(stats.phoneLeft)} dans l’enveloppe</div>}
+            {phoneDay && <div className="ub-surprise">📱 SURPRISE : <b>+{PHONE.v} € par téléphone vendu</b> jusqu’au {PHONE.to} décembre{PHONE.refill && PHONE.refill[n] ? <> · <b>🔄 nouvelle enveloppe de {PHONE.refill[n]} €</b></> : ''} · reste {eur(stats.days[n].pLeft)} dans l’enveloppe</div>}
             {accDay && <div className="ub-surprise">🎧 SURPRISE : <b>+{ACC.v} € par accessoire vendu</b> jusqu’au {ACC.to} décembre · reste {eur(stats.accLeft)} dans l’enveloppe</div>}
             <div className="ub-info">
               <div><span>🎯 Objectif</span><b>{dd.M} / {dd.obj} {dd.unit}{dd.reached ? ' ✅' : ''}</b></div>
