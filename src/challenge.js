@@ -48,7 +48,8 @@ export const TOP_DAY = 10
 export const ENV_TOP = 50
 export const ENV_TEAM = 25
 // Surprises (dévoilées seulement à l'ouverture de la case)
-export const PHONE = { from: 18, to: 26, v: 5, budget: 150 }
+// téléphones : 5 € par téléphone. Enveloppe 150 € du 18 au 21, puis NOUVELLE enveloppe de 100 € du 22 au 24 inclus
+export const PHONE = { from: 18, to: 24, v: 5, budget: 150, refill: { 22: 100 } }
 export const ACC = { from: 28, to: 31, v: 1, budget: 50 }
 export const inPhone = d => d >= PHONE.from && d <= PHONE.to && d !== CLOSED_DAY
 export const inAcc = d => d >= ACC.from && d <= ACC.to
@@ -154,6 +155,7 @@ export function compute(sales, liveDay = 0) {
     const sellers = rows.filter(r => r.m > 0)
     const gRate = G ? Math.min(G * AVIS.v, AVIS.days[d]) / G : 0
     // téléphones / accessoires : jusqu'à épuisement de l'enveloppe (partage au prorata si elle se vide ce jour-là)
+    if (PHONE.refill && PHONE.refill[d] != null) phoneLeft = PHONE.refill[d]
     const P = inPhone(d) ? rows.reduce((s, r) => s + r.p, 0) : 0
     const X = inAcc(d) ? rows.reduce((s, r) => s + r.x, 0) : 0
     const pRate = P ? Math.min(P * PHONE.v, phoneLeft) / P : 0
@@ -180,7 +182,7 @@ export function compute(sales, liveDay = 0) {
       dayRows[r.name] = { ...r, lineG, bonusG, topG, satG, phoneG, accG, avisG }
     }
     cum += L
-    days[d] = { d, live: d === liveDay, avis, G, M, unit: avis ? 'avis' : 'lignes', avisLeft: avis ? AVIS.days[d] - G * gRate : 0, boost: bo ? { ...bo, left: bo.budget - boostCost * bf, GB } : null, L, obj, reached, vab, vc, vd, P, X, cumAfter: cum, gain: dayGain, rows: dayRows, winners: winners.map(w => w.name) }
+    days[d] = { d, live: d === liveDay, avis, G, M, unit: avis ? 'avis' : 'lignes', avisLeft: avis ? AVIS.days[d] - G * gRate : 0, boost: bo ? { ...bo, left: bo.budget - boostCost * bf, GB } : null, pLeft: phoneLeft, L, obj, reached, vab, vc, vd, P, X, cumAfter: cum, gain: dayGain, rows: dayRows, winners: winners.map(w => w.name) }
   }
   let raw = 0
   for (const p of Object.values(per)) { p.raw = p.lineGain + p.bonusGain; raw += p.raw }
