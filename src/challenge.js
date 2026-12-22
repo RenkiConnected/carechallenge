@@ -137,12 +137,14 @@ export function compute(sales, liveDay = 0) {
     const M = avis ? G : L
     const obj = avis ? AVIS.days[d] : objectiveOf(d)
     const reached = obj > 0 && M >= obj
-    const maxL = Math.max(0, ...rows.map(r => r.m))
+    // score du meilleur vendeur : lignes ; les journées avis = lignes + avis (les forfaits comptent aussi ces jours-là)
+    const sc = r => avis ? r.l + r.g : r.m
+    const maxL = Math.max(0, ...rows.map(sc))
     // meilleur vendeur : le plus de lignes (ou d'avis) ; à nombre égal, le montant global des forfaits départage
     // (9,99 < 12,99 < 19,99 smartphone < 14,99). Partage seulement en cas d'ex æquo parfait (lignes + montant), 3 personnes maximum.
     // départage à lignes égales : nombre de 19,99 € d'abord, puis nombre de 14,99 € (9,99 = 12,99)
     const amt = r => r.a * PTS.a + r.b * PTS.b + r.c * PTS.c + r.d * PTS.d
-    const top = rows.filter(r => r.m === maxL)
+    const top = rows.filter(r => sc(r) === maxL)
     const maxA = Math.max(0, ...top.map(amt))
     // encore à égalité : le plus de téléphones, puis le plus d'accessoires. Partage seulement si TOUT est identique.
     const topA = top.filter(r => amt(r) === maxA)
