@@ -53,7 +53,7 @@ export const PHONE = { from: 18, to: 24, v: 5, budget: 150, refill: { 21: 50, 22
 export const ACC = { from: 28, to: 31, v: 1, budget: 50 }
 export const inPhone = d => d >= PHONE.from && d <= PHONE.to && d !== CLOSED_DAY
 export const inAcc = d => d >= ACC.from && d <= ACC.to
-// Surprise « Challenge Avis Google » : ces jours-là les forfaits ne comptent pas.
+// Surprise « Challenge Avis Google » : ces jours-là les avis rapportent en plus des forfaits (qui comptent normalement).
 // Le budget « forfaits » de la journée passe sur les avis : 1 avis = 1 €, jusqu'à épuisement du budget du jour.
 // Jamais un samedi, un dimanche ni le 24. Cumulable avec téléphones / accessoires.
 // Budget non consommé : il reste dans l'enveloppe et profite aux forfaits / téléphones / accessoires.
@@ -114,8 +114,8 @@ export function compute(sales, liveDay = 0) {
   let phoneLeft = PHONE.budget, accLeft = ACC.budget
   for (let d = 1; d <= DAYS; d++) {
     const avis = isAvis(d)
-    // jour « Avis Google » : les forfaits ne rapportent pas d'€ ce jour-là, mais les lignes comptent TOUJOURS dans le comptage
-    // et le cumul (objectif 350, paliers, classement). Le meilleur vendeur du jour se fait aux avis.
+    // jour « Avis Google » : les forfaits comptent NORMALEMENT (gains, cumul, paliers, classement) EN PLUS des avis.
+    // Le meilleur vendeur du jour se fait aux avis.
     const rows = TEAM.map(name => { const r = rowOf(sales, d, name); return avis ? { name, ...r, gb: 0, l: r.a + r.b + r.c + r.d, m: r.g } : { name, ...r, g: 0, gb: BOOSTS[d] ? r.g : 0, l: r.a + r.b + r.c + r.d, m: r.a + r.b + r.c + r.d } })
     const L = rows.reduce((s, r) => s + r.l, 0)
     // valeur d'une ligne = palier atteint par l'équipe (rétroactif sur tout le mois)
@@ -165,7 +165,7 @@ export function compute(sales, liveDay = 0) {
     let dayGain = 0
     const dayRows = {}
     for (const r of rows) {
-      const lineG = avis ? 0 : up((r.a + r.b) * vab + r.c * vc + r.d * vd)
+      const lineG = up((r.a + r.b) * vab + r.c * vc + r.d * vd)
       const live = d === liveDay
       const isWin = winners.some(w => w.name === r.name)
       const topG = isWin ? Math.ceil(TOP_DAY / winners.length) : 0
