@@ -7,7 +7,7 @@ import {
   valD, objectiveOf, boostOf, isUnlocked, unlockAt, isLaunch, rowOf, compute, eur,
 } from './challenge'
 
-const APP_VERSION = 'v85 · Noël 2026 · challenge lignes'
+const APP_VERSION = 'v86 · Noël 2026 · challenge lignes'
 const DOC_ID = 'state'
 const LS_KEY = 'advent_2026_v1'
 const LS_IGNORED = 'advent_2026_ignored' // cases refermées sur CE navigateur uniquement
@@ -696,7 +696,7 @@ function SellSheet({ name, stats, sales, isAdmin, todayNum, now, rank, onChange,
   const cards = [...plans, ...extras]
   const t = tierAt(stats.total + 1)
   const launch = isLaunch(day)
-  const valueOf = k => (['a', 'b', 'c', 'd'].includes(k) ? (isAvis(day) ? 0 : boostX(day)) : 1) * valueOf0(k)
+  const valueOf = k => (['a', 'b', 'c', 'd'].includes(k) ? boostX(day) : 1) * valueOf0(k)
   const valueOf0 = k => k === 'c' ? (boostC(day) ? BOOSTS[day].c : t.c * (launch ? 2 : 1)) : k === 'g' && isBoost(day) ? BOOSTS[day].g : k === 'p' ? PHONE.v : k === 'x' ? ACC.v : k === 'g' ? AVIS.v : k === 'd' ? valD(t) : t.ab
   const pct = dd.obj ? Math.min(100, Math.round(dd.M / dd.obj * 100)) : 0
   const left = Math.max(0, (dd.obj || 0) - dd.M)
@@ -753,7 +753,7 @@ function SellSheet({ name, stats, sales, isAdmin, todayNum, now, rank, onChange,
         </div>
 
         {isBoost(day) && plans.length > 3 && <BoostBanner d={day} />}
-        {dd.avis && plans.length > 0 && <div className="ss-avis">⭐ Challenge Avis Google : <b>1 avis = {AVIS.v} €</b> · reste {eur(dd.avisLeft)} dans le budget du jour · les forfaits ne rapportent pas d’€ aujourd’hui mais <b>note-les quand même</b> : ils comptent dans le cumul des lignes 📶</div>}
+        {dd.avis && plans.length > 0 && <div className="ss-avis">⭐ Challenge Avis Google : <b>1 avis = {AVIS.v} €</b> · reste {eur(dd.avisLeft)} dans le budget du jour · et <b>tes forfaits comptent normalement</b> en plus 📶</div>}
         {cards.length === 0 && <div className="ss-wait">🎁 La case du jour s’ouvre à 9h00…</div>}
         <div className={`ss-sims ${cards.length === 1 ? 'ss-sims-1' : cards.length % 2 === 0 ? 'ss-sims-x' : ''}`}>
           {cards.map(pl => (
@@ -762,7 +762,7 @@ function SellSheet({ name, stats, sales, isAdmin, todayNum, now, rank, onChange,
                 <span className="ss-chip" />
                 <span className="ss-price">{pl.ico ? `${pl.ico} ` : ''}{pl.price}</span>
                 <span className="ss-data">{pl.data}</span>
-                <span className="ss-val">{pl.k === 'p' && dd.pLeft <= 0 ? 'enveloppe épuisée' : isAvis(day) && ['a', 'b', 'c', 'd'].includes(pl.k) ? '📶 + cumul' : `+${eur(valueOf(pl.k)).replace(',00', '')}`}{['a', 'b', 'c', 'd'].includes(pl.k) && boostX(day) > 1 ? ' doublé 🚀' : pl.k === 'c' && boostC(day) ? ' 🚀' : pl.k === 'c' && launch ? ' (doublé)' : ''}</span>
+                <span className="ss-val">{pl.k === 'p' && dd.pLeft <= 0 ? 'enveloppe épuisée' : `+${eur(valueOf(pl.k)).replace(',00', '')}`}{['a', 'b', 'c', 'd'].includes(pl.k) && boostX(day) > 1 ? ' doublé 🚀' : pl.k === 'c' && boostC(day) ? ' 🚀' : pl.k === 'c' && launch ? ' (doublé)' : ''}</span>
                 <span className="ss-tap">＋ ajouter</span>
               </button>
               <span className={`ss-count ${r[pl.k] ? 'on' : ''}`}>{r[pl.k]}</span>
@@ -884,7 +884,7 @@ function Planning({ stats, todayNum, onClose }) {
                 <div className="pl-body">
                   <div className="pl-obj">
                     {r.closed ? <b>🎄 Fermé · case de Noël (contenu à me donner)</b>
-                      : r.avis ? <><b>⭐ Challenge Avis Google</b> · objectif {r.obj} avis · 1 avis = {AVIS.v} € (budget {AVIS.days[r.d]} €) · forfaits ne comptent pas</>
+                      : r.avis ? <><b>⭐ Challenge Avis Google</b> · objectif {r.obj} avis · 1 avis = {AVIS.v} € (budget {AVIS.days[r.d]} €) · forfaits comptés en plus</>
                       : <><b>{r.obj} lignes</b> · ligne {eur(r.t.ab)} / 14,99 € {eur(r.t.c * (r.launch ? 2 : 1))} · cumul prévu {r.cumStart + r.obj}</>}
                   </div>
                   {!r.closed && (
@@ -1253,7 +1253,7 @@ function Unbox({ data, stats, onClose }) {
               : avisDay ? <div className="ub-satbadge ub-avisbadge">⭐ SURPRISE · CHALLENGE AVIS GOOGLE</div>
               : <div className="ub-title">{special || '🏆 Meilleur vendeur du jour'}</div>}
             {isBoost(n) && <div className="ub-surprise">🚀 <b>Journée surprise boostée !</b> {boostX(n) > 1 ? <><b>Tous les forfaits sont doublés ×{boostX(n)}</b> et chaque</> : boostC(n) ? <>La ligne <b>14,99 €</b> rapporte <b>{BOOSTS[n].c} €</b> et chaque</> : 'Chaque'} <b>avis Google</b> rapporte <b>{BOOSTS[n].g} €</b> en plus {boostX(n) > 1 || boostC(n) ? 'de tes forfaits' : 'du challenge en cours'}.</div>}
-            {avisDay && <div className="ub-surprise">⭐ Aujourd’hui ce sont les <b>avis Google</b> qui comptent : <b>1 avis = {AVIS.v} €</b>, jusqu’à {AVIS.days[n]} € pour l’équipe. Les forfaits ne rapportent pas d’€ aujourd’hui mais <b>note-les quand même</b> : ils comptent dans le cumul des lignes.</div>}
+            {avisDay && <div className="ub-surprise">⭐ Aujourd’hui ce sont les <b>avis Google</b> qui comptent : <b>1 avis = {AVIS.v} €</b>, jusqu’à {AVIS.days[n]} € pour l’équipe. Et <b>tes forfaits comptent normalement</b> en plus des avis.</div>}
             <div className="ub-boost">{isSat ? `${ENV_TOP} € au meilleur vendeur du jour + ${ENV_TEAM} € partagés si l’objectif de ${dd.obj} lignes est atteint · en plus des +${TOP_DAY} €` : `+${TOP_DAY} € pour le meilleur vendeur de la journée`}</div>
             {phoneDay && <div className="ub-surprise">📱 SURPRISE : <b>+{PHONE.v} € par téléphone vendu</b> jusqu’au {PHONE.to} décembre{PHONE.refill && PHONE.refill[n] ? <> · <b>🔄 nouvelle enveloppe de {PHONE.refill[n]} €</b></> : ''} · reste {eur(stats.days[n].pLeft)} dans l’enveloppe</div>}
             {accDay && <div className="ub-surprise">🎧 SURPRISE : <b>+{ACC.v} € par accessoire vendu</b> jusqu’au {ACC.to} décembre · reste {eur(stats.accLeft)} dans l’enveloppe</div>}
