@@ -7,7 +7,7 @@ import {
   valD, objectiveOf, boostOf, isUnlocked, unlockAt, isLaunch, rowOf, compute, eur,
 } from './challenge'
 
-const APP_VERSION = 'v86 · Noël 2026 · challenge lignes'
+const APP_VERSION = 'v87 · Noël 2026 · challenge lignes'
 const DOC_ID = 'state'
 const LS_KEY = 'advent_2026_v1'
 const LS_IGNORED = 'advent_2026_ignored' // cases refermées sur CE navigateur uniquement
@@ -617,7 +617,7 @@ function Rules() {
             <div><span>A : 1 × 9,99 €</span><em>1 ligne</em><span>B : 1 × 12,99 €</span><em>1 ligne</em><b>➜ égalité, {TOP_DAY} € partagés</b></div>
             <div><span>A : 2 × 9,99 € + 1 📱</span><em>2 lignes</em><span>B : 2 × 9,99 € + 2 📱</span><em>2 lignes</em><b>➜ B gagne : mêmes lignes et forfaits, plus de téléphones</b></div>
           </div>
-          <small>Les journées avis Google : on compte les avis à la place des lignes.</small>
+          <small>Les journées avis Google : on compte les lignes + les avis.</small>
         </li>
         <li>Chaque case s’ouvre <b>le jour J à 9h00</b>, avec l’objectif et les surprises du jour.</li>
         <li>On monte ensemble, mais chacun garde <b>ses propres gains</b>. Le total ne dépasse jamais {ENVELOPE} € (ajustement au prorata si besoin).</li>
