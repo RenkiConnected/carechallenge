@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useCallback, useMemo } from 'react'
 import { createPortal } from 'react-dom'
+import NoelSurprise from './Noel'
 import { db, isConfigured, doc, setDoc, onSnapshot, increment } from './firebase'
 import {
   YEAR, MONTH, DAYS, ENVELOPE, GOAL, TEAM, PLANS, TIERS, LAUNCH_END, CLOSED_DAY, ENV_TOP, ENV_TEAM,
@@ -7,7 +8,7 @@ import {
   valD, objectiveOf, boostOf, isUnlocked, unlockAt, isLaunch, rowOf, compute, eur,
 } from './challenge'
 
-const APP_VERSION = 'v87 · Noël 2026 · challenge lignes'
+const APP_VERSION = 'v88 · Noël 2026 · challenge lignes'
 const DOC_ID = 'state'
 const LS_KEY = 'advent_2026_v1'
 const LS_IGNORED = 'advent_2026_ignored' // cases refermées sur CE navigateur uniquement
@@ -74,6 +75,8 @@ export default function App() {
   const [errCode, setErrCode] = useState('')
   const [burst, setBurst] = useState(null)
   const [unbox, setUnbox] = useState(null)       // grande scène 3D d'ouverture
+  const noelPreview = typeof window !== 'undefined' && /[?&]noel=1\b/.test(window.location.search)
+  const [noel, setNoel] = useState(noelPreview)   // 🎄 surprise du 25 décembre (cadeau + enveloppe + virement)
   const [confirmReset, setConfirmReset] = useState(false)
   const [santaRun, setSantaRun] = useState(0)
   const [drops, setDrops] = useState([])         // cadeaux lâchés par le traîneau
@@ -311,7 +314,7 @@ export default function App() {
   const curDay = (() => { const t = new Date(now); return t.getFullYear() === YEAR && t.getMonth() === MONTH ? t.getDate() : 0 })()
   const curUnlocked = curDay > 0 && isUnlocked(curDay, now)
   useEffect(() => {
-    if (!curUnlocked) return
+    if (!curUnlocked || noel) return
     const key = `${YEAR}-${MONTH + 1}-${curDay}`
     let done = false
     try { done = localStorage.getItem(LS_AUTO) === key } catch { /* ignore */ }
@@ -323,7 +326,7 @@ export default function App() {
       setTimeout(() => openDoor(curDay, el ? { currentTarget: el } : undefined), el ? 650 : 0)
     }, 1300)
     return () => clearTimeout(t)
-  }, [curUnlocked, curDay, openDoor])
+  }, [curUnlocked, curDay, openDoor, noel])
 
   const doReset = useCallback(() => {
     ignoredRef.current = new Set([...openedRef.current, ...serverOpenedRef.current])
@@ -547,7 +550,11 @@ export default function App() {
         <span className="xm-version">{APP_VERSION}{isAdmin ? ' · 🔓 jours passés' : ''}</span>
       </footer>
 
-      {unbox && <Unbox key={unbox.k} data={unbox} stats={stats} onClose={() => setUnbox(null)} />}
+      {unbox && unbox.n !== XMAS_DAY && <Unbox key={unbox.k} data={unbox} stats={stats} onClose={() => setUnbox(null)} />}
+      {((unbox && unbox.n === XMAS_DAY) || noel) && createPortal(<NoelSurprise onClose={() => { setUnbox(null); setNoel(false) }} />, document.body)}
+      {(noelPreview || (curDay >= XMAS_DAY && isUnlocked(XMAS_DAY, now))) && !noel && !(unbox && unbox.n === XMAS_DAY) && (
+        <button className="nv-corner" onClick={() => setNoel(true)} aria-label="Revoir mon cadeau de Noël"><b>🎁</b> Mon cadeau de Noël</button>
+      )}
 
       {askCode && (
         <div className="xm-modal" onClick={() => setAskCode(false)}>
