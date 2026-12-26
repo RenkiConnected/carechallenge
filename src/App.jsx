@@ -8,7 +8,7 @@ import {
   valD, objectiveOf, boostOf, isUnlocked, unlockAt, isLaunch, rowOf, compute, eur,
 } from './challenge'
 
-const APP_VERSION = 'v89 · Noël 2026 · challenge lignes'
+const APP_VERSION = 'v90 · Noël 2026 · challenge lignes'
 const DOC_ID = 'state'
 const LS_KEY = 'advent_2026_v1'
 const LS_IGNORED = 'advent_2026_ignored' // cases refermées sur CE navigateur uniquement
@@ -647,7 +647,7 @@ function Leaderboard({ stats, sales, isAdmin, todayNum, now, onChange, onAskCode
     <section className="lb">
       <h2 className="lb-title">🏆 Classement</h2>
       {todayNum > 0 && isBoost(todayNum) && isUnlocked(todayNum, now) && <BoostBanner d={todayNum} />}
-      {todayNum > 0 && ACC.extra && ACC.extra[todayNum] && isUnlocked(todayNum, now) && <div className="xm-boost"><b>🎧 JOURNÉE BOOST ACCESSOIRES !</b><span>Aujourd’hui <b>+{ACC.v} € par accessoire vendu</b> avec <b>plus de 8 € de marge</b></span></div>}
+      {todayNum > 0 && inAcc(todayNum) && isUnlocked(todayNum, now) && <div className="xm-boost"><b>🎧 BOOST ACCESSOIRES !</b><span>Aujourd’hui <b>+{ACC.v} € par accessoire vendu</b> avec <b>plus de 8 € de marge</b> · enveloppe {ACC.budget} € par jour</span></div>}
       {canSell && <div className="lb-hint">👆 Touche ton prénom pour ajouter tes lignes du jour</div>}
       <ol className="lb-list">
         {stats.ranking.map((p, i) => {
@@ -761,7 +761,7 @@ function SellSheet({ name, stats, sales, isAdmin, todayNum, now, rank, onChange,
         </div>
 
         {isBoost(day) && plans.length > 3 && <BoostBanner d={day} />}
-        {ACC.extra && ACC.extra[day] && extras.some(e => e.k === 'x') && <div className="xm-boost"><b>🎧 JOURNÉE BOOST ACCESSOIRES !</b><span><b>+{ACC.v} €</b> par accessoire vendu avec <b>plus de 8 € de marge</b></span></div>}
+        {extras.some(e => e.k === 'x') && <div className="xm-boost"><b>🎧 BOOST ACCESSOIRES !</b><span><b>+{ACC.v} €</b> par accessoire vendu avec <b>plus de 8 € de marge</b></span></div>}
         {dd.avis && plans.length > 0 && <div className="ss-avis">⭐ Challenge Avis Google : <b>1 avis = {AVIS.v} €</b> · reste {eur(dd.avisLeft)} dans le budget du jour · et <b>tes forfaits comptent normalement</b> en plus 📶</div>}
         {cards.length === 0 && <div className="ss-wait">🎁 La case du jour s’ouvre à 9h00…</div>}
         <div className={`ss-sims ${cards.length === 1 ? 'ss-sims-1' : cards.length % 2 === 0 ? 'ss-sims-x' : ''}`}>
@@ -867,7 +867,7 @@ function Planning({ stats, todayNum, onClose }) {
     if (!avis && !closed) cum += obj
   }
   const phoneBudget = PHONE.budget + Object.values(PHONE.refill || {}).reduce((s, v) => s + v, 0)
-  const accBudget = ACC.budget + Object.values(ACC.extra || {}).reduce((s, v) => s + v, 0)
+  const accBudget = ACC.budget * (ACC.daily ? ACC.to - ACC.from + 1 : 1)
   const extra = phoneBudget + accBudget
   return (
     <div className="rc-wrap" onClick={onClose}>
@@ -1266,9 +1266,7 @@ function Unbox({ data, stats, onClose }) {
             {avisDay && <div className="ub-surprise">⭐ Aujourd’hui ce sont les <b>avis Google</b> qui comptent : <b>1 avis = {AVIS.v} €</b>, jusqu’à {AVIS.days[n]} € pour l’équipe. Et <b>tes forfaits comptent normalement</b> en plus des avis.</div>}
             <div className="ub-boost">{isSat ? `${ENV_TOP} € au meilleur vendeur du jour + ${ENV_TEAM} € partagés si l’objectif de ${dd.obj} lignes est atteint · en plus des +${TOP_DAY} €` : `+${TOP_DAY} € pour le meilleur vendeur de la journée`}</div>
             {phoneDay && <div className="ub-surprise">📱 SURPRISE : <b>+{PHONE.v} € par téléphone vendu</b> jusqu’au {PHONE.to} décembre{PHONE.refill && PHONE.refill[n] ? <> · <b>🔄 nouvelle enveloppe de {PHONE.refill[n]} €</b></> : ''} · reste {eur(stats.days[n].pLeft)} dans l’enveloppe</div>}
-            {accDay && (ACC.extra && ACC.extra[n]
-              ? <div className="ub-surprise">🎧 JOURNÉE BOOST ACCESSOIRES : <b>+{ACC.v} € par accessoire vendu avec plus de 8 € de marge</b> · reste {eur(stats.days[n].aLeft)} dans l’enveloppe</div>
-              : <div className="ub-surprise">🎧 SURPRISE : <b>+{ACC.v} € par accessoire vendu</b> jusqu’au {ACC.to} décembre · reste {eur(stats.days[n].aLeft)} dans l’enveloppe</div>)}
+            {accDay && <div className="ub-surprise">🎧 BOOST ACCESSOIRES : <b>+{ACC.v} € par accessoire vendu avec plus de 8 € de marge</b> jusqu’au {ACC.to} décembre · enveloppe de {ACC.budget} € par jour · reste {eur(stats.days[n].aLeft)} aujourd’hui</div>}
             <div className="ub-info">
               <div><span>🎯 Objectif</span><b>{dd.M} / {dd.obj} {dd.unit}{dd.reached ? ' ✅' : ''}</b></div>
               {avisDay ? <>
