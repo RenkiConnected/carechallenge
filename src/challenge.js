@@ -50,9 +50,11 @@ export const ENV_TEAM = 25
 // Surprises (dévoilées seulement à l'ouverture de la case)
 // téléphones : 5 € par téléphone. Enveloppe 150 € du 18 au 20, enveloppe de 50 € le 21, puis NOUVELLE enveloppe de 100 € du 22 au 24 inclus
 export const PHONE = { from: 18, to: 24, v: 5, budget: 150, refill: { 21: 50, 22: 100 } }
-export const ACC = { from: 28, to: 31, v: 1, budget: 50 }
+// accessoires : +1 € par accessoire. 26 déc. = journée boost accessoires (accessoires avec plus de 8 € de marge), enveloppe 50 € ;
+// puis du 28 au 31 déc., enveloppe de 50 €
+export const ACC = { from: 28, to: 31, v: 1, budget: 50, extra: { 26: 50 } }
 export const inPhone = d => d >= PHONE.from && d <= PHONE.to && d !== CLOSED_DAY
-export const inAcc = d => d >= ACC.from && d <= ACC.to
+export const inAcc = d => (d >= ACC.from && d <= ACC.to) || !!(ACC.extra && ACC.extra[d])
 // Surprise « Challenge Avis Google » : ces jours-là les avis rapportent en plus des forfaits (qui comptent normalement).
 // Le budget « forfaits » de la journée passe sur les avis : 1 avis = 1 €, jusqu'à épuisement du budget du jour.
 // Jamais un samedi, un dimanche ni le 24. Cumulable avec téléphones / accessoires.
@@ -159,6 +161,8 @@ export function compute(sales, liveDay = 0) {
     // téléphones / accessoires : jusqu'à épuisement de l'enveloppe (partage au prorata si elle se vide ce jour-là)
     if (PHONE.refill && PHONE.refill[d] != null) phoneLeft = PHONE.refill[d]
     const P = inPhone(d) ? rows.reduce((s, r) => s + r.p, 0) : 0
+    if (ACC.extra && ACC.extra[d] != null) accLeft = ACC.extra[d]
+    if (d === ACC.from) accLeft = ACC.budget
     const X = inAcc(d) ? rows.reduce((s, r) => s + r.x, 0) : 0
     const pRate = P ? Math.min(P * PHONE.v, phoneLeft) / P : 0
     const xRate = X ? Math.min(X * ACC.v, accLeft) / X : 0
@@ -184,7 +188,7 @@ export function compute(sales, liveDay = 0) {
       dayRows[r.name] = { ...r, lineG, bonusG, topG, satG, phoneG, accG, avisG }
     }
     cum += L
-    days[d] = { d, live: d === liveDay, avis, G, M, unit: avis ? 'avis' : 'lignes', avisLeft: avis ? AVIS.days[d] - G * gRate : 0, boost: bo ? { ...bo, left: bo.budget - boostCost * bf, GB } : null, pLeft: phoneLeft, L, obj, reached, vab, vc, vd, P, X, cumAfter: cum, gain: dayGain, rows: dayRows, winners: winners.map(w => w.name) }
+    days[d] = { d, live: d === liveDay, avis, G, M, unit: avis ? 'avis' : 'lignes', avisLeft: avis ? AVIS.days[d] - G * gRate : 0, boost: bo ? { ...bo, left: bo.budget - boostCost * bf, GB } : null, pLeft: phoneLeft, aLeft: accLeft, L, obj, reached, vab, vc, vd, P, X, cumAfter: cum, gain: dayGain, rows: dayRows, winners: winners.map(w => w.name) }
   }
   let raw = 0
   for (const p of Object.values(per)) { p.raw = p.lineGain + p.bonusGain; raw += p.raw }
